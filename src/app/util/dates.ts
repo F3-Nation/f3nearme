@@ -83,3 +83,14 @@ export function eachDay(startISO: string, endISO: string, maxDays = 60): string[
   }
   return days;
 }
+
+/**
+ * When a workout happens: "Saturday" for a weekly one, "Saturday, Dec 5" for
+ * a one-time event (which has a date instead of a weekday).
+ */
+export function whenLabel(bd: {dayOfWeek: string; date?: string}): string {
+  if (bd.date) {
+    return parseLocalISO(bd.date).toLocaleDateString(undefined, {weekday: 'long', month: 'short', day: 'numeric'});
+  }
+  return bd.dayOfWeek ? bd.dayOfWeek.charAt(0).toUpperCase() + bd.dayOfWeek.slice(1) : '';
+}

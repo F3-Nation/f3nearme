@@ -28,6 +28,15 @@ there is no bulk endpoint for either). The result is cached in Cloud Storage
 API calls) and merged into `all.json` as optional `nextDate` / `nextQ` / `hcCount` fields,
 which the nearby cards show when the rendered day matches `nextDate`.
 
+### One-time events
+
+`/v1/event` only lists recurring series. Convergences, CSAUPs and other
+one-time events come from `/v1/map/location/upcoming-instances` (the next 30
+days, the same feed the Nation map uses): instances with no `seriesId` are
+appended to `all.json` with a `date` (`YYYY-MM-DD`) and an empty `dayOfWeek`,
+so they show on that date only. Events the feed has no coordinates for are
+left out, since there is nowhere to place them.
+
 ### Trips and night-before reminders
 
 The app has two tabs: **Near me** (workouts around your current location) and

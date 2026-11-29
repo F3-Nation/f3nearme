@@ -272,11 +272,12 @@ export class TripsPage implements OnInit, OnDestroy {
     };
   }
 
-  /** Workouts on that weekday within the trip's radius, closest first */
+  /** Workouts on that day within the trip's radius, closest first */
   private workoutsFor(trip: Trip, dateISO: string, weekday: string): TripBeatdown[] {
     if (!this.allBDs) {return [];}
     return this.allBDs
-        .filter(bd => bd.dayOfWeek === weekday)
+        // a one-time event shows on its date only, not every such weekday
+        .filter(bd => bd.date ? bd.date === dateISO : bd.dayOfWeek === weekday)
         .map(bd => {
           const exception = bd.exceptions?.[dateISO];
           return {
@@ -288,7 +289,9 @@ export class TripsPage implements OnInit, OnDestroy {
           };
         })
         .filter(tb => tb.miles <= trip.radiusMiles)
-        .sort((a, b) => a.miles - b.miles ||
+        // one-time events lead the day so "show more" never hides them
+        .sort((a, b) => Number(!a.bd.date) - Number(!b.bd.date) ||
+                  a.miles - b.miles ||
                   startMinutes(a.timeString) - startMinutes(b.timeString));
   }
 

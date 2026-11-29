@@ -387,6 +387,11 @@
     --background: var(--ion-color-danger);
     --color: #fff;
   }
+
+  .one-time-badge {
+    --background: var(--ion-color-primary);
+    --color: var(--ion-color-primary-contrast);
+  }
 }
 
 // ---------- past trips ----------

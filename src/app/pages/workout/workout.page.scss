@@ -40,6 +40,13 @@
     }
   }
 
+  .one-time-badge {
+    margin-left: 6px;
+    vertical-align: middle;
+    --background: var(--ion-color-primary);
+    --color: var(--ion-color-primary-contrast);
+  }
+
   // Match the nearby cards: red for closed, burnt orange for a time change
   .exception {
     --time-change-color: #c2410c;

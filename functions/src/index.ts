@@ -98,6 +98,10 @@ interface EventsResponse {
 
 interface Beatdown {
   dayOfWeek: string;
+  // One-time events only (all.json only): the single date (YYYY-MM-DD) it
+  // happens on. dayOfWeek is '' for these, so anything that only knows the
+  // weekly pattern skips them instead of repeating them every week.
+  date?: string;
   timeString: string;
   type: string;
   region: string;
@@ -1092,7 +1096,10 @@ async function fetchAllPages<T>(path: string, key: 'events' | 'locations'): Prom
  * This is the source of truth for the JSON cache — Firestore is only
  * maintained for legacy clients during the migration window.
  */
-async function fetchAllBeatdownsFromApi(): Promise<Array<Beatdown & { id: string }>> {
+async function fetchAllBeatdownsFromApi(): Promise<{
+  beatdowns: Array<Beatdown & { id: string }>;
+  locationMap: Map<number, ApiLocation>;
+}> {
   const events = await fetchAllPages<ApiEvent>('/v1/event', 'events');
   console.log(`[JSON] Fetched ${events.length} events from API`);
 
@@ -1124,7 +1131,7 @@ async function fetchAllBeatdownsFromApi(): Promise<Array<Beatdown & { id: string
   // Stable ordering keeps the file diffable between generations
   beatdowns.sort((a, b) => a.id.localeCompare(b.id));
   console.log(`[JSON] Built ${beatdowns.length} beatdowns from API (skipped ${privateSkipped} private, ${missingLocation} without location)`);
-  return beatdowns;
+  return { beatdowns, locationMap };
 }
 
 // ---------------------------------------------------------------------------
@@ -1286,13 +1293,17 @@ async function getQHcEnrichment(refresh: boolean): Promise<Record<string, QHcInf
 }
 
 // ---------------------------------------------------------------------------
-// Per-date instance exceptions
+// Per-date instance exceptions and one-time events
 //
 // Regions can close a single occurrence of a series or move it to another
 // time without touching the series itself. upcoming-instances returns the
-// next 30 days of those exceptions (plus one-offs, which we ignore) in a
-// single call, so every cache regeneration fetches it fresh. Only `closed`
-// and `different-time` are surfaced; `miscellaneous` has no visible change.
+// next 30 days of those exceptions in a single call, so every cache
+// regeneration fetches it fresh. Only `closed` and `different-time` are
+// surfaced; `miscellaneous` has no visible change.
+//
+// The same feed carries the one-time events (convergences, CSAUPs, 2nd F
+// gatherings...) that aren't part of any series: instances with no seriesId.
+// /v1/event only lists series, so this is the only place they come from.
 // ---------------------------------------------------------------------------
 
 interface InstanceException {
@@ -1301,20 +1312,34 @@ interface InstanceException {
 }
 
 interface UpcomingInstance {
+  id: number;            // event instance id
   seriesId: number | null;
+  locationId: number | null;
   startDate: string;     // YYYY-MM-DD, region-local
   startTime: string | null;
   endTime: string | null;
   seriesException: string | null;
+  name: string | null;
+  aoName: string | null;
+  lat: number | null;
+  lon: number | null;
+  fullAddress: string | null;
+  eventTypes?: Array<{ id: number; name: string }> | null;
+}
+
+/** The next 30 days of instances that differ from the weekly pattern */
+async function fetchUpcomingInstances(): Promise<UpcomingInstance[]> {
+  const instances = await fetchWithRetry(`${API_BASE_URL}/v1/map/location/upcoming-instances`);
+  if (!Array.isArray(instances)) {
+    throw new Error('upcoming-instances did not return a list');
+  }
+  return instances;
 }
 
 /**
  * Build a map of eventId (series) -> date -> exception from the API.
  */
-async function fetchInstanceExceptions(): Promise<Map<number, Record<string, InstanceException>>> {
-  const instances: UpcomingInstance[] =
-    await fetchWithRetry(`${API_BASE_URL}/v1/map/location/upcoming-instances`);
-
+function buildInstanceExceptions(instances: UpcomingInstance[]): Map<number, Record<string, InstanceException>> {
   const bySeries = new Map<number, Record<string, InstanceException>>();
   for (const inst of instances) {
     if (!inst.seriesId || !inst.startDate) continue;
@@ -1334,6 +1359,78 @@ async function fetchInstanceExceptions(): Promise<Map<number, Record<string, Ins
     bySeries.set(inst.seriesId, dates);
   }
   return bySeries;
+}
+
+const ONE_TIME_REGION_MAX_MILES = 30;
+
+/**
+ * Turn the feed's one-time events (no seriesId) into beatdowns pinned to
+ * their date. Events without coordinates are dropped: there is nowhere to
+ * put them in a list ordered by distance (the Nation map can't place them
+ * either). `recurring` supplies a region for events at a location the
+ * location list doesn't know.
+ */
+export function buildOneTimeBeatdowns(
+  instances: UpcomingInstance[],
+  locationMap: Map<number, ApiLocation>,
+  recurring: Beatdown[],
+): Array<Beatdown & { id: string }> {
+  const oneTime: Array<Beatdown & { id: string }> = [];
+  const seen = new Set<number>();
+  for (const inst of instances) {
+    if (inst.seriesId || seen.has(inst.id)) continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(inst.startDate ?? '')) continue;
+    if (typeof inst.lat !== 'number' || typeof inst.lon !== 'number') continue;
+    seen.add(inst.id);
+
+    const location = inst.locationId ? locationMap.get(inst.locationId) : undefined;
+    let region = location?.regionName || '';
+    if (!region) {
+      // borrow the region of the closest regular workout
+      let closest = ONE_TIME_REGION_MAX_MILES;
+      for (const bd of recurring) {
+        const miles = milesBetween(inst.lat, inst.lon, bd.lat, bd.long);
+        if (miles < closest) {
+          closest = miles;
+          region = bd.region;
+        }
+      }
+    }
+
+    const name = (inst.name || inst.aoName || 'F3 event').trim();
+    const start = formatTime(inst.startTime);
+    const end = formatTime(inst.endTime);
+    const address = (inst.fullAddress || '').trim() || (location ?
+      [location.addressStreet, location.addressStreet2, location.addressCity, location.addressState, location.addressZip]
+        .filter(Boolean).join(', ') : '');
+    // the feed has no description; say where it is when the name doesn't
+    const ao = (inst.aoName || '').trim();
+    const notes = ao && ao.toLowerCase() !== name.toLowerCase() ? `At ${ao}` : '';
+
+    const beatdown: Beatdown = {
+      dayOfWeek: '',
+      date: inst.startDate,
+      timeString: start ? (end ? `${start} - ${end}` : start) : 'Time TBD',
+      type: inst.eventTypes?.[0]?.name || 'Unknown',
+      region: region || ao || 'Unknown Region',
+      website: '',
+      notes,
+      name,
+      address: address || 'Map location',
+      lat: inst.lat,
+      long: inst.lon,
+      locationId: inst.locationId ?? 0,
+      // an instance id, not a series id: nothing keyed by series applies
+      eventId: inst.id,
+    };
+    if (inst.seriesException === 'closed') {
+      beatdown.exceptions = { [inst.startDate]: { status: 'closed' } };
+    }
+    const slug = `${beatdown.region}_${name}_${inst.startDate}`
+      .toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+    oneTime.push({ ...beatdown, id: `${slug}-event-${inst.id}` });
+  }
+  return oneTime.sort((a, b) => a.id.localeCompare(b.id));
 }
 
 // ---------------------------------------------------------------------------
@@ -1710,7 +1807,7 @@ async function generateJsonCache(options: { refreshQHc?: boolean } = {}): Promis
   console.log(`[JSON] Starting JSON cache generation`);
 
   try {
-    const beatdowns = await fetchAllBeatdownsFromApi();
+    const { beatdowns, locationMap } = await fetchAllBeatdownsFromApi();
 
     try {
       const qhc = await getQHcEnrichment(options.refreshQHc === true);
@@ -1727,8 +1824,10 @@ async function generateJsonCache(options: { refreshQHc?: boolean } = {}): Promis
       console.error(`[QHC] Enrichment failed; publishing without Q/HC badges:`, qhcError);
     }
 
+    let oneTime: Array<Beatdown & { id: string }> = [];
     try {
-      const exceptions = await fetchInstanceExceptions();
+      const instances = await fetchUpcomingInstances();
+      const exceptions = buildInstanceExceptions(instances);
       let flagged = 0;
       for (const bd of beatdowns) {
         const dates = exceptions.get(bd.eventId);
@@ -1738,8 +1837,10 @@ async function generateJsonCache(options: { refreshQHc?: boolean } = {}): Promis
         }
       }
       console.log(`[Exceptions] Flagged ${flagged} beatdowns with closed / different-time dates`);
+      oneTime = buildOneTimeBeatdowns(instances, locationMap, beatdowns);
+      console.log(`[OneTime] Found ${oneTime.length} one-time events in the next 30 days`);
     } catch (exceptionsError) {
-      console.error(`[Exceptions] Fetch failed; publishing without closed / time-change flags:`, exceptionsError);
+      console.error(`[Exceptions] Fetch failed; publishing without closed / time-change flags or one-time events:`, exceptionsError);
     }
 
     try {
@@ -1750,6 +1851,10 @@ async function generateJsonCache(options: { refreshQHc?: boolean } = {}): Promis
     } catch (boiseError) {
       console.error(`[BoiseHC] Enrichment failed; publishing without Boise Q/HC badges:`, boiseError);
     }
+
+    // appended last: the enrichments above are all keyed by series id, and
+    // a one-time event's eventId is an instance id
+    beatdowns.push(...oneTime);
 
     const bucket = storage.bucket(BUCKET_NAME);
     const allFile = bucket.file(`${DATA_PREFIX}/all.json`);
@@ -2409,16 +2514,20 @@ async function loadPublishedBeatdowns(): Promise<Array<Beatdown & { id: string }
 function closestWorkouts(trip: ReminderTrip, dateISO: string, beatdowns: Array<Beatdown & { id: string }>): ReminderWorkout[] {
   const weekday = weekdayOfISO(dateISO);
   return beatdowns
-    .filter(bd => bd.dayOfWeek?.toLowerCase() === weekday && bd.exceptions?.[dateISO]?.status !== 'closed')
+    .filter(bd => (bd.date ? bd.date === dateISO : bd.dayOfWeek?.toLowerCase() === weekday) &&
+      bd.exceptions?.[dateISO]?.status !== 'closed')
     .map(bd => ({
       id: bd.id,
       name: bd.name,
       timeString: bd.exceptions?.[dateISO]?.timeString || bd.timeString,
       miles: milesBetween(bd.lat, bd.long, trip.lat, trip.long),
+      oneTime: !!bd.date,
     }))
     .filter(w => w.miles <= trip.radiusMiles)
-    .sort((a, b) => a.miles - b.miles)
-    .slice(0, REMINDER_MAX_WORKOUTS);
+    // one-time events lead, like the trip's day list in the app
+    .sort((a, b) => Number(!a.oneTime) - Number(!b.oneTime) || a.miles - b.miles)
+    .slice(0, REMINDER_MAX_WORKOUTS)
+    .map(({ oneTime, ...workout }) => workout);
 }
 
 /** The first trip covering a date, trips being sorted by start */

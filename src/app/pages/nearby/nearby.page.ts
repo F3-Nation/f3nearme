@@ -8,6 +8,9 @@ import {milesBetween} from 'src/app/util/geo';
 export interface Beatdown {
   id: string;
   dayOfWeek: string;
+  // One-time events (convergences, CSAUPs...) only: the single date
+  // (YYYY-MM-DD) it happens on. dayOfWeek is '' for these.
+  date?: string;
   timeString: string;
   type: string;
   region: string;
@@ -100,6 +103,8 @@ const STATE_MAP = {
 export class NearbyPage {
   allBDs: Beatdown[];
   nearbyMap = new Map<string, Beatdown[]>;
+  /** Where the next loadOneWeek starts, in days from today (null: from the top) */
+  private nextDayOffset: number | null = null;
   ipLocation: IPLocation | null = null;
 
   days: Day[];
@@ -305,19 +310,26 @@ export class NearbyPage {
       nearby.sort((a, b) => this.compareByTime(a, b));
     }
 
+    // weekly workouts are keyed by weekday, one-time events by their date
     nearby.forEach(bd => {
-      const bds = this.nearbyMap.get(bd.dayOfWeek) ?? [];
+      const key = bd.date ?? bd.dayOfWeek;
+      const bds = this.nearbyMap.get(key) ?? [];
       bds.push(bd);
       regionSet.add(bd.region);
-      this.nearbyMap.set(bd.dayOfWeek, bds);
+      this.nearbyMap.set(key, bds);
     });
 
     // only show region info if there are multiple regions displayed
     this.showRegion = regionSet.size > 1;
 
     // now that we have the sorted filtered list we care about, build out
-    // the schedule of days
-    this.loadOneWeek();
+    // the schedule of days. Where the only thing nearby is a one-time event
+    // a few weeks out, keep going until it shows.
+    this.nextDayOffset = null;
+    for (let week = 0; week < 6 && this.days.length === 0; week++) {
+      this.loadOneWeek();
+      if (!nearby.some(bd => bd.date)) break;
+    }
   }
 
   /**
@@ -330,30 +342,32 @@ export class NearbyPage {
     // determine the day to start on
     const today = new Date();
     const todayDay = today.getDay();  // 4 = Wednesday
-    let daysFromToday =
-        this.days?.length ? this.days[this.days.length - 1].daysFromToday : 0;
-
-    // if we're past noon, don't show today's BDs any longer
-    if (today.getHours() >= 12) daysFromToday++;
+    // pick up where the last load stopped; if we're past noon, don't show
+    // today's BDs any longer
+    const daysFromToday = this.nextDayOffset ?? (today.getHours() >= 12 ? 1 : 0);
+    this.nextDayOffset = daysFromToday + 7;
 
     // load in the next 7 days
     for (let i = daysFromToday; i < daysFromToday + 7; i++) {
       // add on todayDay to ensure we're picking the correct day to display
       const dayOfWeek = DAYS[(todayDay + i) % 7];
-      let beatdowns = this.nearbyMap.get(dayOfWeek) ?? [];
+      const dateISO = this.toLocalISO(this.addDays(today, i));
+      // one-time events on this date lead the day so they aren't buried
+      // under the weekly schedule
+      const oneTime = this.nearbyMap.get(dateISO) ?? [];
+      let weekly = this.nearbyMap.get(dayOfWeek) ?? [];
 
       // only build up days that have beatdowns
-      if (beatdowns.length > 0) {
+      if (oneTime.length + weekly.length > 0) {
         const dateDisplay = this.getDateDisplay(today, i);
-        const dateISO = this.toLocalISO(this.addDays(today, i));
         // a time change moves that day's card to its new slot (distance
         // ordering doesn't care about time)
         if (!this.userLocation &&
-            beatdowns.some(bd => bd.exceptions?.[dateISO]?.status === 'different-time')) {
-          beatdowns = [...beatdowns].sort((a, b) => this.compareByTime(a, b, dateISO));
+            weekly.some(bd => bd.exceptions?.[dateISO]?.status === 'different-time')) {
+          weekly = [...weekly].sort((a, b) => this.compareByTime(a, b, dateISO));
         }
 
-        this.days.push({daysFromToday: i, dateDisplay, dateISO, beatdowns});
+        this.days.push({daysFromToday: i, dateDisplay, dateISO, beatdowns: [...oneTime, ...weekly]});
       }
     }
 

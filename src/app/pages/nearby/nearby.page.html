@@ -95,7 +95,7 @@
         {{ day.dateDisplay }}
       </h2>
       <div class="bd-cards-container">
-        <ion-card class="bd-card" *ngFor="let bd of day.beatdowns" [class.has-link]="bd.website" [class.closed]="exceptionFor(bd, day)?.status === 'closed'" [routerLink]="['/workout', bd.id]">
+        <ion-card class="bd-card" *ngFor="let bd of day.beatdowns" [class.has-link]="bd.website" [class.one-time]="bd.date" [class.closed]="exceptionFor(bd, day)?.status === 'closed'" [routerLink]="['/workout', bd.id]">
           <!-- this occurrence was closed by the region -->
           <div class="closed-stamp" *ngIf="exceptionFor(bd, day)?.status === 'closed'">Closed this day</div>
 
@@ -117,6 +117,7 @@
                 <ion-badge class="time-change-badge">Time change</ion-badge>
               </ng-container>
               <ng-template #usualTime>{{ bd.timeString }}</ng-template>
+              <ion-badge class="one-time-badge" *ngIf="bd.date">One-time event</ion-badge>
             </ion-card-subtitle>
             <ion-card-title [innerHtml]="bd.name | highlight:filterText"></ion-card-title>
           </ion-card-header>

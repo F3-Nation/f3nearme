@@ -54,6 +54,17 @@
     --color: var(--ion-background-color, #fff);
   }
 
+  // a one-time event (convergence, CSAUP...) rather than a weekly workout
+  &.one-time {
+    border-left: 4px solid var(--ion-color-primary);
+  }
+  .one-time-badge {
+    margin-left: 6px;
+    vertical-align: middle;
+    --background: var(--ion-color-primary);
+    --color: var(--ion-color-primary-contrast);
+  }
+
   // the region closed this occurrence: fade the card, stamp it
   &.closed {
     ion-card-header,

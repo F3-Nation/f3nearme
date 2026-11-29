@@ -114,6 +114,7 @@
                 <div class="bd-main">
                   <div class="bd-name">
                     {{ tb.bd.name }}
+                    <ion-badge class="one-time-badge" *ngIf="tb.bd.date">One-time event</ion-badge>
                     <ion-badge class="closed-badge" *ngIf="tb.exception?.status === 'closed'">Closed</ion-badge>
                     <ion-badge class="time-change-badge" *ngIf="tb.exception?.status === 'different-time'">Time change</ion-badge>
                     <ion-badge class="hc-badge" *ngIf="tb.bd.nextDate === day.dateISO && tb.bd.hcCount && tb.exception?.status !== 'closed'">{{ tb.bd.hcCount }} HC{{ tb.bd.hcCount === 1 ? '' : 's' }}</ion-badge>

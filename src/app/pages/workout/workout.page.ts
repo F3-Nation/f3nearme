@@ -3,6 +3,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { BeatdownService } from '../../services/beatdown.service';
 import { Beatdown, InstanceException } from '../nearby/nearby.page';
 import { upcomingExceptions } from 'src/app/util/exceptions';
+import { whenLabel } from 'src/app/util/dates';
 import { ToastController } from '@ionic/angular';
 import { directionsWebUrl, openDirections, openPlace, openWebsite } from 'src/app/util/external-links';
 
@@ -94,7 +95,7 @@ export class WorkoutPage implements OnInit {
 
   async shareWorkout() {
     const url = window.location.href;
-    const title = `${this.workout.name} - ${this.workout.dayOfWeek} at ${this.workout.timeString}`;
+    const title = `${this.workout.name} - ${whenLabel(this.workout)} at ${this.workout.timeString}`;
     const text = `Check out this F3 workout: ${this.workout.name} at ${this.workout.address}`;
 
     if (this.canShare) {
@@ -136,8 +137,10 @@ export class WorkoutPage implements OnInit {
         this.relatedWorkouts = workouts
           .filter(w => w.id !== this.workout.id)
           .sort((a, b) => {
+            // one-time events first, soonest first, then the weekly schedule
             const days = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-            return days.indexOf(a.dayOfWeek) - days.indexOf(b.dayOfWeek);
+            return (a.date ?? '9').localeCompare(b.date ?? '9') ||
+              days.indexOf(a.dayOfWeek) - days.indexOf(b.dayOfWeek);
           });
       },
       error: (err) => {
@@ -170,6 +173,11 @@ export class WorkoutPage implements OnInit {
       return 'Tomorrow';
     }
     return next.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+  }
+
+  /** "Saturday" or, for a one-time event, "Saturday, Dec 5" */
+  whenLabel(workout: Beatdown): string {
+    return whenLabel(workout);
   }
 
   openWebsite() {
