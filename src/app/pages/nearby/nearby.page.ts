@@ -47,6 +47,7 @@ interface Day {
   daysFromToday: number;  // 0 for today, 1 tomorrow, etc
   dateDisplay: string;    // Today, Tomorrow, Wednesday, "Mon, Jul 12", etc
   sub: string;            // the date beside a relative name: "Wed, Dec 2" / "Dec 3"
+  weekdayShort: string;   // Wed
   dateISO: string;        // YYYY-MM-DD, to match against Beatdown.nextDate
   beatdowns: Beatdown[];  // the beatdowns ordered by distance from you
   rows: Row[];            // the same beatdowns, ready to draw
@@ -463,6 +464,7 @@ export class NearbyPage implements OnInit, OnDestroy {
           daysFromToday: i,
           dateDisplay,
           sub: i <= 1 ? `${weekday}, ${short}` : (i < 7 ? short : ''),
+          weekdayShort: weekday,
           dateISO,
           beatdowns: [...oneTime, ...weekly],
           rows: [],
@@ -559,7 +561,10 @@ export class NearbyPage implements OnInit, OnDestroy {
   }
 
   private pinFor(row: Row, selected: boolean): MapPin {
-    const time = pinTime(row.occ.timeString);
+    // across every day, a bare time doesn't say which morning: name the day.
+    // With one day picked, the pill already does.
+    const clock = pinTime(row.occ.timeString);
+    const time = this.dayFilter ? clock : `${row.day.weekdayShort} ${clock}`;
     return {
       id: row.key,
       lat: row.bd.lat,

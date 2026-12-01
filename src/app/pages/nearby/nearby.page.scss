@@ -498,6 +498,14 @@ button.link {
 
 .pill.overlay {
   background: var(--overlay);
+
+  &.on {
+    background: var(--text);
+  }
+}
+
+.map-days {
+  display: none;
 }
 
 .map-top {
@@ -825,8 +833,32 @@ button.link {
         display: flex;
       }
 
+      // List, then the day picker, scrolling sideways clear of the zoom buttons
+      .map-top {
+        top: 12px;
+        left: 0;
+        right: 68px;
+        padding: 0 12px;
+        overflow-x: auto;
+        scrollbar-width: none;
+
+        &::-webkit-scrollbar {
+          display: none;
+        }
+      }
+
       .map-top .to-list {
         display: inline-flex;
+      }
+
+      // the header right above already has the distance picker
+      .map-top .within {
+        display: none;
+      }
+
+      .map-days {
+        display: flex;
+        gap: 8px;
       }
 
       ::ng-deep .leaflet-control-zoom {

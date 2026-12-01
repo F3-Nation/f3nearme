@@ -222,7 +222,12 @@
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
             List
           </button>
-          <button type="button" class="pill overlay" (click)="presentActionSheet()" *ngIf="!filterText">Within {{ limit }} mi</button>
+          <button type="button" class="pill overlay within" (click)="presentActionSheet()" *ngIf="!filterText">Within {{ limit }} mi</button>
+          <!-- phones, full map: which morning the pins are for -->
+          <div class="map-days" role="group" aria-label="Day" *ngIf="dayPills.length">
+            <button type="button" class="pill overlay" [class.on]="!dayFilter" (click)="pickDay(null)">All days</button>
+            <button type="button" class="pill overlay" *ngFor="let d of dayPills; trackBy: trackByDay" [class.on]="dayFilter === d.dateISO" (click)="pickDay(d.dateISO)">{{ d.dateDisplay }}</button>
+          </div>
         </div>
 
         <button type="button" class="icon-btn recenter" (click)="map?.recenter()" aria-label="Re-center the map">
