@@ -9,6 +9,12 @@ const INVISIBLE_TRIES = 2;
 /** Seconds before another code can be asked for. */
 const RESEND_WAIT_S = 45;
 const CODE_LENGTH = 6;
+/**
+ * Firebase's answer when it doesn't trust the unseen check's result (a
+ * privacy browser, an emulated device, a VPN...). The request is fine; it
+ * wants a person to tick the box.
+ */
+const CHECK_REJECTED = new Set(['auth/invalid-app-credential', 'auth/captcha-check-failed']);
 
 /**
  * Prove a phone number: type it, get a text, type the code. That signs in
@@ -90,39 +96,15 @@ export class PhoneVerifyComponent implements OnInit, OnDestroy {
       if (this.check) {
         await this.auth.sendPhoneCode(phone, host, true);
       } else {
-        // The check is invisible: nearly everyone just gets the text. It
-        // can hang silently in some mobile browsers though. Try it again
-        // unseen first; only if it hangs twice, offer the checkbox to
-        // tick by hand rather than spin forever.
-        const start = () => {
-          const attempted = this.auth.sendPhoneCode(phone, host);
-          attempted.catch(() => undefined);
-          return attempted;
-        };
-        let sending = start();
-        let stalls = 0;
-        let stalled = false;
-        while (!stalled) {
-          const timedOut = await Promise.race([
-            sending.then(() => false),
-            new Promise<boolean>(
-                resolve => setTimeout(() => resolve(true), RECAPTCHA_STALL_MS)),
-          ]);
-          if (attempt !== this.attempt) return;
-          if (!timedOut) break;
-          // Google sometimes asks for a picture puzzle. That is a person
-          // solving it, not the check hanging: leave it on screen.
-          if (this.auth.phoneChallengeShowing()) continue;
-          if (++stalls < INVISIBLE_TRIES) {
-            sending = start();
-          } else {
-            stalled = true;
-          }
-        }
-        if (stalled) {
+        try {
+          await this.sendUnseen(phone, host, attempt);
+        } catch (e) {
+          // the unseen check was turned down: let a person tick the box
+          if (attempt !== this.attempt || !CHECK_REJECTED.has((e as {code?: string})?.code)) {throw e;}
           this.check = true;
           await this.auth.sendPhoneCode(phone, host, true);
         }
+        if (attempt !== this.attempt) return;
       }
       if (attempt !== this.attempt) return;
       this.check = false;
@@ -136,6 +118,43 @@ export class PhoneVerifyComponent implements OnInit, OnDestroy {
       this.error = phoneErrorMessage(e);
     } finally {
       if (attempt === this.attempt) this.busy = false;
+    }
+  }
+
+  /** Send with the invisible check, moving to the checkbox if it hangs */
+  private async sendUnseen(phone: string, host: HTMLElement, attempt: number): Promise<void> {
+    // The check is invisible: nearly everyone just gets the text. It
+    // can hang silently in some mobile browsers though. Try it again
+    // unseen first; only if it hangs twice, offer the checkbox to
+    // tick by hand rather than spin forever.
+    const start = () => {
+      const attempted = this.auth.sendPhoneCode(phone, host);
+      attempted.catch(() => undefined);
+      return attempted;
+    };
+    let sending = start();
+    let stalls = 0;
+    let stalled = false;
+    while (!stalled) {
+      const timedOut = await Promise.race([
+        sending.then(() => false),
+        new Promise<boolean>(
+            resolve => setTimeout(() => resolve(true), RECAPTCHA_STALL_MS)),
+      ]);
+      if (attempt !== this.attempt) return;
+      if (!timedOut) break;
+      // Google sometimes asks for a picture puzzle. That is a person
+      // solving it, not the check hanging: leave it on screen.
+      if (this.auth.phoneChallengeShowing()) continue;
+      if (++stalls < INVISIBLE_TRIES) {
+        sending = start();
+      } else {
+        stalled = true;
+      }
+    }
+    if (stalled) {
+      this.check = true;
+      await this.auth.sendPhoneCode(phone, host, true);
     }
   }
 

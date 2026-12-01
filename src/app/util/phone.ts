@@ -38,7 +38,9 @@ const PHONE_ERRORS: Record<string, string> = {
   'auth/operation-not-allowed': 'Phone sign-in isn\'t turned on yet.',
   'auth/billing-not-enabled': 'Text messages aren\'t turned on yet.',
   'auth/captcha-check-failed':
-      'The security check failed. Reload and try again.',
+      'The security check didn\'t go through. Try again, or use another browser.',
+  'auth/invalid-app-credential':
+      'The security check didn\'t go through. Try again, or use another browser.',
   'auth/network-request-failed':
       'No connection. Check your network and try again.',
 };
