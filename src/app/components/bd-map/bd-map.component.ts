@@ -44,8 +44,11 @@ const HOUSE_ICON =
   selector: 'app-bd-map',
   template: '<div #host class="host"></div>',
   styles: [`
-    :host { display: block; position: relative; width: 100%; height: 100%; }
-    .host { position: absolute; inset: 0; }
+    /* The component fills its (positioned) parent. Leaflet may force
+       position: relative onto its own container, so that inner element is
+       sized by percentages, not by insets it would lose. */
+    :host { display: block; position: absolute; inset: 0; }
+    .host { width: 100%; height: 100%; }
   `],
 })
 export class BdMapComponent implements AfterViewInit, OnChanges, OnDestroy {
