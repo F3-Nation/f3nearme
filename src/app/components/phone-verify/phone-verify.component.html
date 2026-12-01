@@ -1,0 +1,68 @@
+<form class="pv" *ngIf="step === 'phone'" (ngSubmit)="send()" novalidate>
+  <label class="pv-label" for="pv-phone">
+    Mobile number
+  </label>
+  <div class="pv-phone" [class.pv-phone--ready]="e164">
+    <span class="pv-cc" aria-hidden="true">+1</span>
+    <input
+      id="pv-phone"
+      name="phone"
+      type="tel"
+      inputmode="tel"
+      autocomplete="tel-national"
+      placeholder="(208) 555-0123"
+      [value]="national"
+      (input)="onPhone($event)"
+      [disabled]="busy" />
+  </div>
+  <p class="pv-error" role="alert" *ngIf="error">{{ error }}</p>
+  <button class="pv-submit" type="submit" [disabled]="busy || !e164">
+    <ion-spinner *ngIf="busy" name="crescent"></ion-spinner>
+    <span *ngIf="!busy">Text me a code</span>
+  </button>
+  <p class="pv-fine">
+    US numbers only. Message and data rates may apply. Protected by reCAPTCHA:
+    Google's
+    <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Privacy Policy</a>
+    and
+    <a href="https://policies.google.com/terms" target="_blank" rel="noopener">Terms</a>
+    apply.
+  </p>
+</form>
+
+<form class="pv" *ngIf="step === 'code'" (ngSubmit)="verify()" novalidate>
+  <p class="pv-sent">
+    We texted a 6-digit code to <strong>{{ national }}</strong>.
+    <button class="pv-link" type="button" (click)="edit()">Change</button>
+  </p>
+  <label class="pv-label" for="pv-code">6-digit code</label>
+  <input
+    #codeInput
+    id="pv-code"
+    class="pv-code"
+    name="code"
+    type="text"
+    inputmode="numeric"
+    autocomplete="one-time-code"
+    pattern="[0-9]*"
+    maxlength="6"
+    placeholder="••••••"
+    [value]="code"
+    (input)="onCode($event)"
+    [disabled]="busy" />
+  <p class="pv-error" role="alert" *ngIf="error">{{ error }}</p>
+  <button class="pv-submit" type="submit" [disabled]="busy || !codeComplete">
+    <ion-spinner *ngIf="busy" name="crescent"></ion-spinner>
+    <span *ngIf="!busy">Verify and sign in</span>
+  </button>
+  <p class="pv-fine">
+    Didn't get it?
+    <ng-container *ngIf="wait > 0">Send a new one in 0:{{ wait < 10 ? '0' : '' }}{{ wait }}</ng-container>
+    <button class="pv-link" type="button" *ngIf="wait === 0" (click)="send()" [disabled]="busy">Send a new code</button>
+  </p>
+</form>
+
+<p class="pv-check" role="status" *ngIf="check">
+  One more step: tick &ldquo;I'm not a robot&rdquo; below and we'll text your code.
+</p>
+<div #recaptcha class="pv-recaptcha" [class.pv-recaptcha--shown]="check"></div>

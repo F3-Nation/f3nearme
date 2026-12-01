@@ -75,6 +75,14 @@ export class TripsService {
     this.persist(this.trips.filter(t => t.id !== id));
   }
 
+  /**
+   * Swap in a whole list at once: the signed-in account's copy arriving
+   * from another device, or an empty list on sign-out.
+   */
+  replaceAll(trips: unknown[]): void {
+    this.persist(trips.filter(isTrip).slice(0, MAX_TRIPS).map(t => this.normalize(t)));
+  }
+
   newId(): string {
     try {
       return crypto.randomUUID();
@@ -140,7 +148,7 @@ function localToday(): string {
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-function isTrip(value: unknown): value is Trip {
+export function isTrip(value: unknown): value is Trip {
   const t = value as Trip;
   return !!t && typeof t === 'object' &&
       typeof t.id === 'string' && typeof t.name === 'string' &&

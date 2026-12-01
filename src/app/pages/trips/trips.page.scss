@@ -151,6 +151,10 @@ aside {
   }
 }
 
+.reminders + .reminders {
+  margin-top: 6px;
+}
+
 .reminders {
   margin-top: 18px;
   padding: 16px;
@@ -164,6 +168,12 @@ aside {
   &.on {
     border-color: var(--accent-line);
     background: var(--surface-featured);
+  }
+
+  ion-spinner {
+    flex: none;
+    width: 18px;
+    height: 18px;
   }
 
   .reminders-head {
@@ -593,6 +603,10 @@ main {
 
   .reminders {
     margin-top: 10px;
+  }
+
+  .reminders + .reminders {
+    margin-top: 4px;
   }
 
   main {

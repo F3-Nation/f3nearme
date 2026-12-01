@@ -8,6 +8,9 @@ rules_version = '2';
 // can't be enumerated and only the device that owns an endpoint can land on
 // its id. Listing stays off; a single get by id is allowed so the app can
 // read back the result of a test push.
+//
+// The other is a signed-in person's trips: one document per account, which
+// only that account can read or write.
 service cloud.firestore {
   match /databases/{database}/documents {
     match /pushSubscriptions/{id} {
@@ -16,6 +19,15 @@ service cloud.firestore {
       allow create, update: if id == hashing.sha256(request.resource.data.subscription.endpoint).toHexString().lower()
                              && validSubscription(request.resource.data);
       allow delete: if true;
+    }
+
+    match /userTrips/{uid} {
+      allow get, delete: if request.auth != null && request.auth.uid == uid;
+      allow list: if false;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+                             && request.resource.data.trips is list
+                             && request.resource.data.trips.size() <= 20
+                             && request.resource.data.keys().hasOnly(['trips', 'updatedAt']);
     }
 
     match /{document=**} {

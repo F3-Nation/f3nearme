@@ -1,0 +1,201 @@
+:host {
+  display: block;
+  text-align: left;
+}
+
+.pv {
+  display: flex;
+  flex-direction: column;
+}
+
+.pv-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ion-text-color);
+  margin-bottom: 8px;
+}
+
+.pv-phone {
+  display: flex;
+  align-items: stretch;
+  border: 2px solid rgba(var(--ion-color-medium-rgb), 0.35);
+  border-radius: 14px;
+  background: var(--ion-background-color);
+  transition: border-color 0.15s, box-shadow 0.15s;
+
+  &:focus-within,
+  &.pv-phone--ready {
+    border-color: var(--ion-color-primary);
+  }
+
+  &:focus-within {
+    box-shadow: 0 0 0 4px rgba(var(--ion-color-primary-rgb), 0.15);
+  }
+
+  input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 56px;
+    padding: 0 16px 0 12px;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--ion-text-color);
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+
+    &::placeholder {
+      color: rgba(var(--ion-color-medium-rgb), 0.6);
+      font-weight: 500;
+    }
+  }
+}
+
+.pv-cc {
+  display: flex;
+  align-items: center;
+  padding: 0 12px 0 16px;
+  border-right: 1px solid rgba(var(--ion-color-medium-rgb), 0.3);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ion-color-medium);
+}
+
+.pv-code {
+  height: 64px;
+  width: 100%;
+  box-sizing: border-box;
+  // the tracking pads the right of the last digit: nudge it back to centre
+  padding: 0 0 0 0.45em;
+  border: 2px solid rgba(var(--ion-color-medium-rgb), 0.35);
+  border-radius: 14px;
+  outline: 0;
+  background: var(--ion-background-color);
+  color: var(--ion-text-color);
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 0.45em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  transition: border-color 0.15s, box-shadow 0.15s;
+
+  &:focus {
+    border-color: var(--ion-color-primary);
+    box-shadow: 0 0 0 4px rgba(var(--ion-color-primary-rgb), 0.15);
+  }
+
+  &::placeholder {
+    color: rgba(var(--ion-color-medium-rgb), 0.4);
+  }
+}
+
+.pv-submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 52px;
+  margin-top: 16px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--ion-color-primary);
+  color: var(--ion-color-primary-contrast);
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity 0.15s, transform 0.1s;
+
+  &:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  ion-spinner {
+    width: 22px;
+    height: 22px;
+    color: var(--ion-color-primary-contrast);
+  }
+}
+
+// These sit inside pages that style every <p>, so pin what matters
+p.pv-sent,
+p.pv-fine,
+p.pv-error,
+p.pv-check {
+  margin: 0;
+  line-height: 1.45;
+}
+
+p.pv-sent {
+  margin-bottom: 20px;
+  font-size: 15px;
+  color: var(--ion-color-medium);
+
+  strong {
+    color: var(--ion-text-color);
+    white-space: nowrap;
+  }
+}
+
+p.pv-fine {
+  margin-top: 14px;
+  font-size: 13px;
+  text-align: center;
+  color: var(--ion-color-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+p.pv-error {
+  margin-top: 10px;
+  font-size: 14px;
+  color: var(--ion-color-danger);
+}
+
+p.pv-check {
+  margin-top: 20px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ion-text-color);
+}
+
+.pv-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent-text);
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.5;
+  }
+}
+
+.pv-recaptcha--shown {
+  margin-top: 12px;
+  min-height: 78px;
+}
+
+// The security check runs unseen, so its floating badge goes too. Google
+// allows that as long as the reCAPTCHA notice is shown, which the fine
+// print under the button does.
+.pv-recaptcha ::ng-deep .grecaptcha-badge {
+  visibility: hidden;
+}
+
+p.pv-fine a {
+  color: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+}
+
+.pv-hint {
+  font-weight: 500;
+  color: var(--ion-color-medium);
+}

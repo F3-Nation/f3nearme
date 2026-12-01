@@ -14,5 +14,12 @@
     <div class="extras">
       <ng-content></ng-content>
     </div>
+    <ng-container *ngIf="account$ | async as account">
+      <button type="button" class="account sign-in" *ngIf="!account.signedIn" (click)="signIn()">Sign in</button>
+      <button type="button" class="account avatar" *ngIf="account.signedIn" (click)="signOut()"
+        [attr.aria-label]="'Signed in as ' + account.phone + '. Sign out'" [title]="'Signed in as ' + account.phone">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+      </button>
+    </ng-container>
   </div>
 </header>

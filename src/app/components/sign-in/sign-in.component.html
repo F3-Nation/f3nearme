@@ -1,0 +1,18 @@
+<ion-header class="ion-no-border">
+  <div class="bar">
+    <button type="button" class="icon-btn" (click)="close()" aria-label="Close">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+</ion-header>
+
+<ion-content>
+  <div class="body">
+    <h1 class="cond">Sign in</h1>
+    <p class="lede">
+      Keep your trips in sync on every device. We'll text a code to your
+      phone; there's no password to remember.
+    </p>
+    <app-phone-verify (verified)="done()"></app-phone-verify>
+  </div>
+</ion-content>

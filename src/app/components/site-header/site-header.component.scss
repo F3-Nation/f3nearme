@@ -65,11 +65,42 @@ nav {
   gap: 12px;
 }
 
+.account {
+  flex: none;
+  height: 44px;
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  color: var(--text);
+  font: 500 14px var(--ion-font-family);
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--line-hover);
+  }
+
+  &.sign-in {
+    padding: 0 16px;
+    border-radius: 12px;
+  }
+
+  &.avatar {
+    width: 44px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface-3);
+    border-color: transparent;
+  }
+}
+
 // On a phone the tab bar does the navigating; the header is just the page's
 // own controls.
 @media (max-width: 899px) {
+  // the account lives on the Downrange tab there, beside the trips it syncs
   .brand,
-  nav {
+  nav,
+  .account {
     display: none;
   }
 

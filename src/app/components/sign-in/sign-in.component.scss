@@ -1,0 +1,25 @@
+ion-header {
+  background: var(--bg);
+}
+
+.bar {
+  padding: calc(14px + var(--ion-safe-area-top, 0px)) 18px 6px;
+}
+
+.body {
+  padding: 6px 18px 28px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 40px;
+  line-height: 1;
+  font-weight: 700;
+}
+
+.lede {
+  margin: 8px 0 24px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.45;
+}

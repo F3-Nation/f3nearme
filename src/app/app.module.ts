@@ -3,6 +3,7 @@ import {NgModule} from '@angular/core';
 import {ScreenTrackingService, UserTrackingService} from '@angular/fire/analytics';
 import {AngularFireModule} from '@angular/fire/compat';
 import {AngularFireAnalyticsModule} from '@angular/fire/compat/analytics';
+import {AngularFireAuthModule} from '@angular/fire/compat/auth';
 import {AngularFireFunctionsModule, REGION, USE_EMULATOR as USE_FUNCTIONS_EMULATOR} from '@angular/fire/compat/functions';
 import {AngularFirestoreModule} from '@angular/fire/compat/firestore';
 import {BrowserModule} from '@angular/platform-browser';
@@ -34,6 +35,7 @@ if (environment.useEmulators) {
     HttpClientModule,
     AngularFireModule.initializeApp(environment.firebase),
     AngularFireAnalyticsModule,
+    AngularFireAuthModule,
     AngularFireFunctionsModule,
     AngularFirestoreModule,
     // The worker was already being built (angular.json) but never registered,

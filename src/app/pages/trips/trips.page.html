@@ -25,6 +25,16 @@
           Once a trip is saved you can get a reminder at {{ reminderHour }} the
           night before with tomorrow's closest workouts.
         </p>
+        <ng-container *ngIf="account$ | async as account">
+          <p class="hint" *ngIf="!account.signedIn">
+            <ion-icon name="cloud-outline" aria-hidden="true"></ion-icon>
+            <span>Planned trips on another device? <button type="button" class="link" (click)="signIn()">Sign in</button> to bring them here.</span>
+          </p>
+          <p class="hint" *ngIf="account.signedIn">
+            <ion-icon name="cloud-done-outline" aria-hidden="true"></ion-icon>
+            <span>Signed in as {{ account.phone }}. Trips you plan sync to your other devices. <button type="button" class="link" (click)="signOut()">Sign out</button></span>
+          </p>
+        </ng-container>
       </div>
     </div>
 
@@ -83,6 +93,26 @@
               <p *ngSwitchDefault>Get tomorrow's closest workouts at {{ reminderHour }} the evening before each trip day.</p>
             </ng-container>
             <p class="error" *ngIf="pushError$ | async as pushError">{{ pushError }}</p>
+          </div>
+        </ng-container>
+
+        <!-- sign in to keep trips in sync across devices -->
+        <ng-container *ngIf="account$ | async as account">
+          <div class="reminders sync" [class.on]="account.signedIn">
+            <div class="reminders-head">
+              <ion-icon [name]="account.signedIn ? 'cloud-done-outline' : 'cloud-outline'" aria-hidden="true"></ion-icon>
+              <h3>{{ account.signedIn ? 'Trips are synced' : 'Sync across devices' }}</h3>
+              <ion-spinner name="crescent" *ngIf="account.state === 'syncing'"></ion-spinner>
+            </div>
+            <ng-container *ngIf="account.signedIn">
+              <p>Signed in as {{ account.phone }}. Trips you add here show up on your other devices.</p>
+              <p class="error" *ngIf="account.state === 'error'">Couldn't reach your account. Changes are kept on this device and sync when you're back online.</p>
+              <button type="button" class="link" (click)="signOut()">Sign out</button>
+            </ng-container>
+            <ng-container *ngIf="!account.signedIn">
+              <p>Sign in with your phone number and your trips follow you to every device.</p>
+              <button type="button" class="link" (click)="signIn()">Sign in</button>
+            </ng-container>
           </div>
         </ng-container>
       </aside>

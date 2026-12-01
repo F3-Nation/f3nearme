@@ -584,6 +584,14 @@ ion-modal.trip-editor-modal {
   }
 }
 
+ion-modal.sign-in-modal {
+  @media (min-width: 768px) {
+    --width: 440px;
+    --height: min(540px, 92vh);
+    --border-radius: 20px;
+  }
+}
+
 ion-modal {
   --border-color: var(--line);
 }

@@ -1,15 +1,20 @@
 import {Component, OnDestroy, OnInit} from '@angular/core';
 import {AlertController, ModalController, ToastController} from '@ionic/angular';
-import {Subscription} from 'rxjs';
+import {combineLatest, Subscription} from 'rxjs';
+import {map} from 'rxjs/operators';
 import {MapPin, MapPoint} from 'src/app/components/bd-map/bd-map.component';
 import {Trip} from 'src/app/models/trip';
+import {AccountUiService} from 'src/app/services/account-ui.service';
+import {AuthService} from 'src/app/services/auth.service';
 import {BeatdownService} from 'src/app/services/beatdown.service';
 import {PushService, REMINDER_HOUR} from 'src/app/services/push.service';
+import {TripsSyncService} from 'src/app/services/trips-sync.service';
 import {TripsService} from 'src/app/services/trips.service';
 import {CityOption, extractCities} from 'src/app/util/cities';
 import {dateRangeLabel, dayOfWeek, daysFromToday, eachDay, relativeDayLabel} from 'src/app/util/dates';
 import {startMinutes} from 'src/app/util/exceptions';
 import {openDirections} from 'src/app/util/external-links';
+import {formatPhone} from 'src/app/util/phone';
 import {milesBetween} from 'src/app/util/geo';
 import {firstDayOffset, occurrencesOn, pinTime, TimeParts, timeParts, typeLabel} from 'src/app/util/workouts';
 
@@ -91,6 +96,10 @@ export class TripsPage implements OnInit, OnDestroy {
   readonly reminderHour = `${REMINDER_HOUR % 12 || 12}${REMINDER_HOUR >= 12 ? 'pm' : 'am'}`;
   sendingTest = false;
 
+  /** Who is signed in, and whether their trips have reached the account */
+  readonly account$ = combineLatest([this.auth.user$, this.sync.state$]).pipe(
+      map(([user, state]) => ({signedIn: !!user, phone: formatPhone(user?.phoneNumber), state})));
+
   private selectedId: string|null = null;
   private subs = new Subscription();
 
@@ -101,7 +110,18 @@ export class TripsPage implements OnInit, OnDestroy {
       private readonly modalCtrl: ModalController,
       private readonly alertCtrl: AlertController,
       private readonly toastCtrl: ToastController,
+      private readonly auth: AuthService,
+      private readonly sync: TripsSyncService,
+      private readonly accountUi: AccountUiService,
   ) {}
+
+  signIn() {
+    void this.accountUi.signIn();
+  }
+
+  signOut() {
+    void this.accountUi.signOut();
+  }
 
   ngOnInit() {
     this.subs.add(this.tripsService.trips$.subscribe(trips => {
