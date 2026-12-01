@@ -349,6 +349,50 @@ main {
   }
 }
 
+.pin-card {
+  position: absolute;
+  z-index: 1001;
+  left: 16px;
+  right: 16px;
+  bottom: 28px;
+  background: var(--overlay);
+  border: 1px solid var(--line-3);
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  box-shadow: var(--shadow);
+
+  .info {
+    flex: 1 1 220px;
+    min-width: 0;
+  }
+
+  .name {
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.1;
+    margin-top: 2px;
+  }
+
+  .sub {
+    font-size: 13px;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .close {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background: transparent;
+  }
+}
+
 .mornings {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
@@ -645,8 +689,18 @@ main {
   }
 
   .trip-map {
-    height: 260px;
+    height: 300px;
     border-radius: 18px;
+  }
+
+  .pin-card {
+    left: 10px;
+    right: 10px;
+    padding: 12px;
+
+    .btn {
+      flex: 1;
+    }
   }
 
   .morning-head h2 {

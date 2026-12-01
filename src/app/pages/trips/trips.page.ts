@@ -16,7 +16,7 @@ import {startMinutes} from 'src/app/util/exceptions';
 import {openDirections} from 'src/app/util/external-links';
 import {formatPhone} from 'src/app/util/phone';
 import {milesBetween} from 'src/app/util/geo';
-import {firstDayOffset, occurrencesOn, pinTime, TimeParts, timeParts, typeLabel} from 'src/app/util/workouts';
+import {firstDayOffset, occurrencesOn, pinTime, startLabel, TimeParts, timeParts, typeLabel} from 'src/app/util/workouts';
 
 import {Beatdown, InstanceException} from '../nearby/nearby.page';
 
@@ -48,6 +48,13 @@ export interface TripDay {
   others: TripBeatdown[];
   beatdowns: TripBeatdown[];
   expanded: boolean;    // show every workout, not just the closest few
+}
+
+/** What a tapped pin on the trip map shows */
+export interface PinDetail {
+  tb: TripBeatdown;
+  /** "Thu, Dec 24 · 5:30 AM" */
+  when: string;
 }
 
 export interface TripView {
@@ -87,6 +94,10 @@ export class TripsPage implements OnInit, OnDestroy {
   /** The trip on screen */
   selected: TripView|null = null;
   pins: MapPin[] = [];
+  /** The pin tapped on the map, and the workout it stands for */
+  selectedPinId: string|null = null;
+  pinDetail: PinDetail|null = null;
+  private pinDetails = new Map<string, PinDetail>();
   stay: MapPoint|null = null;
   cities: CityOption[] = [];
   loadError = false;
@@ -167,7 +178,26 @@ export class TripsPage implements OnInit, OnDestroy {
 
   selectTrip(view: TripView) {
     this.selectedId = view.trip.id;
+    this.selectedPinId = null;
     this.rebuild();
+  }
+
+  /** A pin on the trip map: show its workout */
+  onPinSelect(pinId: string) {
+    this.selectedPinId = pinId;
+    this.refreshPins();
+  }
+
+  closePin() {
+    this.selectedPinId = null;
+    this.refreshPins();
+  }
+
+  /** Redraw the pins for the trip on screen, keeping the tapped one if it's still there */
+  private refreshPins() {
+    this.pins = this.selected ? this.buildPins(this.selected) : [];
+    this.pinDetail = this.selectedPinId ? this.pinDetails.get(this.selectedPinId) ?? null : null;
+    if (!this.pinDetail) {this.selectedPinId = null;}
   }
 
   async confirmDelete(trip: Trip) {
@@ -271,7 +301,7 @@ export class TripsPage implements OnInit, OnDestroy {
     this.selected = views.find(v => v.trip.id === this.selectedId) ?? this.views[0] ?? this.pastViews[0] ?? null;
     this.selectedId = this.selected?.trip.id ?? null;
     this.stay = this.selected ? {lat: this.selected.trip.lat, long: this.selected.trip.long} : null;
-    this.pins = this.selected ? this.buildPins(this.selected) : [];
+    this.refreshPins();
   }
 
   private buildView(trip: Trip, now: Date, expanded: Map<string, boolean>): TripView {
@@ -352,11 +382,15 @@ export class TripsPage implements OnInit, OnDestroy {
   private buildPins(view: TripView): MapPin[] {
     const picks: MapPin[] = [];
     const taken = new Set<string>();
+    this.pinDetails = new Map<string, PinDetail>();
+    const detail = (id: string, day: TripDay, tb: TripBeatdown) =>
+        this.pinDetails.set(id, {tb, when: `${day.label} · ${startLabel(tb.timeString)}`});
     const locationOf = (bd: Beatdown) => `${bd.lat},${bd.long}`;
 
     for (const day of view.days.slice(0, MAX_DAY_PINS)) {
       if (!day.top || taken.has(locationOf(day.top.bd))) {continue;}
       taken.add(locationOf(day.top.bd));
+      detail(`${day.dateISO}|${day.top.bd.id}`, day, day.top);
       picks.push({
         id: `${day.dateISO}|${day.top.bd.id}`,
         lat: day.top.bd.lat,
@@ -372,13 +406,16 @@ export class TripsPage implements OnInit, OnDestroy {
       for (const tb of day.beatdowns) {
         const location = locationOf(tb.bd);
         if (tb.closed || taken.has(location) || others.has(location)) {continue;}
+        detail(tb.bd.id, day, tb);
+        // the tapped pin names its workout, like the selected pin on Find
+        const time = pinTime(tb.timeString);
         others.set(location, {
           miles: tb.miles,
           pin: {
             id: tb.bd.id,
             lat: tb.bd.lat,
             long: tb.bd.long,
-            label: pinTime(tb.timeString),
+            label: tb.bd.id === this.selectedPinId ? `${tb.bd.name} · ${time}` : time,
             title: tb.bd.name,
             kind: tb.bd.date ? 'event' : 'default',
           },

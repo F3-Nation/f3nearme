@@ -177,9 +177,26 @@
               [ringMiles]="view.trip.radiusMiles"
               ringColor="#40a0e6"
               [fitKey]="view.trip.id + '|' + view.trip.lat + '|' + view.trip.long + '|' + view.trip.radiusMiles"
-              [fitCount]="10">
+              [fitCount]="10"
+              [selectedId]="selectedPinId"
+              (pinSelect)="onPinSelect($event)">
             </app-bd-map>
-            <div class="legend">
+
+            <!-- the tapped pin's workout -->
+            <div class="pin-card" *ngIf="pinDetail as p">
+              <div class="info">
+                <div class="eyebrow accent">{{ p.when }}</div>
+                <div class="cond name">{{ p.tb.bd.name }}</div>
+                <div class="sub">{{ p.tb.type }} · {{ p.tb.miles | number:'1.1-1' }} mi from your stay<ng-container *ngIf="p.tb.hc"> · {{ p.tb.hc }} HC</ng-container></div>
+              </div>
+              <a class="btn light sm" [routerLink]="['/workout', p.tb.bd.id]">View AO</a>
+              <button type="button" class="btn ghost sm" (click)="openDirections($event, p.tb.bd)">Directions</button>
+              <button type="button" class="icon-btn close" (click)="closePin()" aria-label="Close">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+              </button>
+            </div>
+
+            <div class="legend" *ngIf="!pinDetail">
               <span><i class="stay"></i>Your stay</span>
               <ng-container *ngFor="let day of view.days.slice(0, 7); trackBy: trackByDay">
                 <span *ngIf="day.top"><i [style.background]="day.color"></i>{{ day.weekday.slice(0, 3) }}</span>
