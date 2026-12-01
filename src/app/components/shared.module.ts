@@ -1,5 +1,6 @@
 import {CommonModule} from '@angular/common';
 import {NgModule} from '@angular/core';
+import {FormsModule} from '@angular/forms';
 import {RouterModule} from '@angular/router';
 import {IonicModule} from '@ionic/angular';
 
@@ -10,7 +11,8 @@ import {SiteHeaderComponent} from './site-header/site-header.component';
 
 /** The pieces every screen uses: the top bar, the map and the sign-in sheet */
 @NgModule({
-  imports: [CommonModule, RouterModule, IonicModule],
+  // FormsModule: without it the sign-in <form> submits natively and reloads the page
+  imports: [CommonModule, FormsModule, RouterModule, IonicModule],
   declarations: [SiteHeaderComponent, BdMapComponent, PhoneVerifyComponent, SignInComponent],
   exports: [SiteHeaderComponent, BdMapComponent],
 })
