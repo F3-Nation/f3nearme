@@ -80,8 +80,9 @@ export interface Occurrence {
   timeString: string;
   closed: boolean;
   timeChanged: boolean;
-  /** the planned Q and HC count, only known for the workout's next occurrence */
+  /** the planned Q, where known: the next occurrence, or a published line-up */
   q?: string;
+  /** the HC count, only known for the workout's next occurrence */
   hc?: number;
 }
 
@@ -97,7 +98,7 @@ export function occurrenceOn(bd: Beatdown, dateISO: string): Occurrence {
     timeString: timeChanged ? exception.timeString : bd.timeString,
     closed,
     timeChanged,
-    q: isNext ? bd.nextQ : undefined,
+    q: closed ? undefined : ((isNext && bd.nextQ) || bd.upcomingQs?.[dateISO] || undefined),
     hc: isNext ? bd.hcCount : undefined,
   };
 }

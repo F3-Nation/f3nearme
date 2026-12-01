@@ -117,6 +117,9 @@ interface Beatdown {
   nextDate?: string;
   nextQ?: string;
   hcCount?: number;
+  // Who has the Q on dates after the next one, keyed by date (all.json
+  // only): from the F3 calendar, or the Q line-up for the Boise area
+  upcomingQs?: Record<string, string>;
   // Closed / different-time occurrences, keyed by date (all.json only)
   exceptions?: Record<string, InstanceException>;
   lastUpdated?: admin.firestore.FieldValue | admin.firestore.Timestamp | Date;
@@ -1158,9 +1161,12 @@ interface CalendarScheduleEvent {
 }
 
 interface QHcInfo {
-  nextDate: string;
+  // absent when the next occurrence has no Q yet but a later one does
+  nextDate?: string;
   nextQ?: string;
   hcCount?: number;
+  // who has the Q on dates after the next one, keyed by date
+  upcomingQs?: Record<string, string>;
 }
 
 const QHC_CACHE_FILE = `${DATA_PREFIX}/qhc-cache.json`;
@@ -1171,6 +1177,10 @@ const QHC_CONCURRENCY = 4;
 // API's limiter and 429'd through the whole sweep; 8 req/s runs clean.
 const QHC_MIN_SLOT_MS = 500;
 const QHC_HC_WINDOW_DAYS = 1; // HC counts only matter for today/tomorrow instances
+// Qs past the next occurrence are kept this far out: as far as the app's
+// schedules look, and a bound on how much all.json grows. They come out of
+// the schedules the sweep already downloads, so they cost no extra API calls.
+const QHC_UPCOMING_Q_DAYS = 14;
 const QHC_MAX_ATTENDANCE_CALLS = 2000;
 
 async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
@@ -1185,6 +1195,11 @@ async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (item: T)
   });
   await Promise.all(workers);
   return results;
+}
+
+/** The Q (and any co-Qs) signed up for a calendar instance, or '' if none yet. */
+function plannedQNames(ev: CalendarScheduleEvent): string {
+  return (Array.isArray(ev.plannedQs) ? ev.plannedQs.filter(Boolean).join(', ') : ev.plannedQs) || '';
 }
 
 /**
@@ -1212,10 +1227,18 @@ async function buildQHcEnrichment(): Promise<Record<string, QHcInfo>> {
   // Keep only the soonest upcoming instance of each series — that's the
   // occurrence the app's cards represent next.
   const bySeries = new Map<number, CalendarScheduleEvent>();
+  // ...and, for every occurrence in the next two weeks, who has the Q
+  const qsBySeries = new Map<number, Record<string, string>>();
+  const upcomingQEnd = new Date(Date.now() + QHC_UPCOMING_Q_DAYS * 24 * 60 * 60 * 1000)
+    .toISOString().slice(0, 10);
   for (const ev of regionEvents.flat()) {
     if (!ev.seriesId || !ev.startDate) continue;
     // A closed occurrence isn't the next workout; the one after it is
     if (ev.seriesException === 'closed') continue;
+    const q = plannedQNames(ev);
+    if (q && ev.startDate <= upcomingQEnd) {
+      qsBySeries.set(ev.seriesId, { ...qsBySeries.get(ev.seriesId), [ev.startDate]: q });
+    }
     const current = bySeries.get(ev.seriesId);
     const evKey = `${ev.startDate} ${ev.startTime ?? ''}`;
     if (!current || evKey < `${current.startDate} ${current.startTime ?? ''}`) {
@@ -1230,7 +1253,7 @@ async function buildQHcEnrichment(): Promise<Record<string, QHcInfo>> {
   const hcCandidates: CalendarScheduleEvent[] = [];
 
   for (const [seriesId, ev] of bySeries) {
-    const nextQ = (Array.isArray(ev.plannedQs) ? ev.plannedQs.filter(Boolean).join(', ') : ev.plannedQs) || '';
+    const nextQ = plannedQNames(ev);
     if (!nextQ) continue;
     enrichment[seriesId] = { nextDate: ev.startDate, nextQ };
     if (ev.startDate <= hcWindowEnd) hcCandidates.push(ev);
@@ -1257,6 +1280,19 @@ async function buildQHcEnrichment(): Promise<Record<string, QHcInfo>> {
       // best effort — a missing HC badge is not worth failing the sweep
     }
   });
+
+  // Qs on later dates. The next occurrence's Q already rides on nextQ, so
+  // it isn't repeated here.
+  let laterQs = 0;
+  for (const [seriesId, qs] of qsBySeries) {
+    const info = enrichment[seriesId] ?? {};
+    if (info.nextDate) delete qs[info.nextDate];
+    if (Object.keys(qs).length === 0) continue;
+    info.upcomingQs = qs;
+    enrichment[seriesId] = info;
+    laterQs += Object.keys(qs).length;
+  }
+  console.log(`[QHC] ${laterQs} Qs signed up for dates past the next occurrence`);
 
   console.log(`[QHC] Sweep complete in ${Date.now() - startTime}ms: ${Object.keys(enrichment).length} series with a Q, ${hcInstances} with HCs`);
   return enrichment;
@@ -1614,6 +1650,24 @@ interface BoiseQHcDay {
   qsByAo: Record<string, string[]>;        // spoken AO name -> who has the Q
 }
 
+/** One Boise-local day of the Q line-up: who has signed up to lead, by AO. */
+interface BoiseLineupDay {
+  dateISO: string;
+  dayOfWeek: string;
+  qsByAo: Record<string, string[]>;        // spoken AO name -> who has the Q
+}
+
+/** Everything the scraper knows that the app shows, as cached between syncs. */
+interface BoiseQHcData {
+  /** today and tomorrow: Qs and HCs */
+  days: BoiseQHcDay[];
+  /** the next BOISE_LINEUP_DAYS days: Qs only (absent in caches from before it existed) */
+  lineup?: BoiseLineupDay[];
+}
+
+/** How far ahead to publish who has the Q; matches the app's two-week schedule */
+const BOISE_LINEUP_DAYS = 14;
+
 const BOISE_QHC_CACHE_FILE = `${DATA_PREFIX}/boise-qhc-cache.json`;
 // The 10-minute schedule keeps the cache fresh; if it has been down long
 // enough for the data to be this old, publish without Boise badges rather
@@ -1621,12 +1675,14 @@ const BOISE_QHC_CACHE_FILE = `${DATA_PREFIX}/boise-qhc-cache.json`;
 const BOISE_QHC_CACHE_MAX_AGE_MS = 3 * 60 * 60 * 1000;
 
 /**
- * Fetch today's and tomorrow's Q line-up and HC reactions from the Boise
- * scraper. Throws if any source fails — callers keep the previous data
- * rather than publishing a partial picture (e.g. HCs without their Q).
+ * Fetch today's and tomorrow's HC reactions, and the Q line-up for the next
+ * two weeks, from the Boise scraper. Throws if any source fails — callers
+ * keep the previous data rather than publishing a partial picture (e.g. HCs
+ * without their Q).
  */
-async function fetchBoiseQHcDays(): Promise<BoiseQHcDay[]> {
+async function fetchBoiseQHcDays(): Promise<BoiseQHcData> {
   const days = [boiseDay(0), boiseDay(1)];
+  const lineupDays = Array.from({ length: BOISE_LINEUP_DAYS }, (_, i) => boiseDay(i));
   const [summaries, lineup] = await Promise.all([
     Promise.all(days.map(async ({ dateISO }) => {
       const res = await fetch(`${BOISE_HC_URL}?date=${dateISO}`, {
@@ -1635,24 +1691,70 @@ async function fetchBoiseQHcDays(): Promise<BoiseQHcDay[]> {
       if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
       return res.text();
     })),
-    fetchBoiseQLineup(days[0].dateISO, days[1].dateISO),
+    fetchBoiseQLineup(lineupDays[0].dateISO, lineupDays[lineupDays.length - 1].dateISO),
   ]);
 
-  return days.map(({ dateISO, dayOfWeek }, i) => {
-    const hcsByHeading: Record<string, string[]> = {};
-    for (const [heading, pax] of parseBoiseHcCounts(summaries[i])) {
-      if (pax.size > 0) hcsByHeading[heading] = [...pax];
-    }
-
+  const qsOn = (dateISO: string): Record<string, string[]> => {
     const qsByAo: Record<string, string[]> = {};
     for (const entry of lineup) {
       if (entry.date !== dateISO || entry.closed || !entry.qs?.length) continue;
       const names = entry.qs.filter(Boolean);
       if (names.length > 0) qsByAo[boiseLineupAoName(entry.ao)] = names;
     }
+    return qsByAo;
+  };
 
-    return { dateISO, dayOfWeek, hcsByHeading, qsByAo };
+  const hcDays = days.map(({ dateISO, dayOfWeek }, i) => {
+    const hcsByHeading: Record<string, string[]> = {};
+    for (const [heading, pax] of parseBoiseHcCounts(summaries[i])) {
+      if (pax.size > 0) hcsByHeading[heading] = [...pax];
+    }
+
+    return { dateISO, dayOfWeek, hcsByHeading, qsByAo: qsOn(dateISO) };
   });
+
+  return {
+    days: hcDays,
+    lineup: lineupDays
+      .map(({ dateISO, dayOfWeek }) => ({ dateISO, dayOfWeek, qsByAo: qsOn(dateISO) }))
+      .filter(day => Object.keys(day.qsByAo).length > 0),
+  };
+}
+
+/** Beatdowns close enough to Boise to live on its Slack stack. */
+function boiseAreaBeatdowns(beatdowns: Beatdown[]): Beatdown[] {
+  return beatdowns.filter(bd =>
+    typeof bd.lat === 'number' && typeof bd.long === 'number' &&
+    milesBetween(bd.lat, bd.long, BOISE_CENTER.lat, BOISE_CENTER.long) <= BOISE_RADIUS_MILES);
+}
+
+/**
+ * Record who has the Q on each upcoming date at Boise-area beatdowns, so
+ * the app can show a Q beside dates past the next one. Pure matching — no
+ * network.
+ */
+function applyBoiseQLineup(beatdowns: Beatdown[], lineup: BoiseLineupDay[]): number {
+  const boiseBds = boiseAreaBeatdowns(beatdowns);
+  let slots = 0;
+  for (const { dateISO, dayOfWeek, qsByAo } of lineup) {
+    // a one-time event only meets on its own date
+    const dayBds = boiseBds.filter(bd =>
+      bd.date ? bd.date === dateISO : bd.dayOfWeek?.toLowerCase() === dayOfWeek);
+    for (const [ao, names] of Object.entries(qsByAo)) {
+      for (const bd of matchBoiseBeatdowns(ao, dayBds)) {
+        bd.upcomingQs = { ...bd.upcomingQs, [dateISO]: names.map(boiseDisplayName).join(', ') };
+        slots++;
+      }
+    }
+  }
+  console.log(`[BoiseHC] Recorded ${slots} upcoming Q slots across ${lineup.length} days`);
+  return slots;
+}
+
+/** Overlay everything in the Boise cache: imminent Qs and HCs, then the line-up. */
+function applyBoiseQHcData(beatdowns: Beatdown[], data: BoiseQHcData): void {
+  applyBoiseQHcDays(beatdowns, data.days);
+  applyBoiseQLineup(beatdowns, data.lineup ?? []);
 }
 
 /**
@@ -1662,9 +1764,7 @@ async function fetchBoiseQHcDays(): Promise<BoiseQHcDay[]> {
  * the same way the F3 Boise app counts them. Pure matching — no network.
  */
 function applyBoiseQHcDays(beatdowns: Beatdown[], days: BoiseQHcDay[]): number {
-  const boiseBds = beatdowns.filter(bd =>
-    typeof bd.lat === 'number' && typeof bd.long === 'number' &&
-    milesBetween(bd.lat, bd.long, BOISE_CENTER.lat, BOISE_CENTER.long) <= BOISE_RADIUS_MILES);
+  const boiseBds = boiseAreaBeatdowns(beatdowns);
   if (boiseBds.length === 0) return 0;
 
   let enriched = 0;
@@ -1711,7 +1811,7 @@ function applyBoiseQHcDays(beatdowns: Beatdown[], days: BoiseQHcDay[]): number {
  */
 async function applyBoiseQHcFromCache(beatdowns: Beatdown[]): Promise<void> {
   const file = storage.bucket(BUCKET_NAME).file(BOISE_QHC_CACHE_FILE);
-  let cached: { generatedAt: string; days: BoiseQHcDay[] };
+  let cached: BoiseQHcData & { generatedAt: string };
   try {
     const [contents] = await file.download();
     cached = JSON.parse(contents.toString());
@@ -1724,7 +1824,7 @@ async function applyBoiseQHcFromCache(beatdowns: Beatdown[]): Promise<void> {
     console.warn(`[BoiseHC] Boise Q/HC cache is ${Math.round(ageMs / 60000)}min old; skipping Boise badges`);
     return;
   }
-  applyBoiseQHcDays(beatdowns, cached.days);
+  applyBoiseQHcData(beatdowns, cached);
 }
 
 /**
@@ -1734,10 +1834,10 @@ async function applyBoiseQHcFromCache(beatdowns: Beatdown[]): Promise<void> {
  * minutes instead of waiting on the hourly sync.
  */
 async function refreshBoiseQHc(): Promise<void> {
-  const days = await fetchBoiseQHcDays();
+  const data = await fetchBoiseQHcDays();
   const bucket = storage.bucket(BUCKET_NAME);
   await bucket.file(BOISE_QHC_CACHE_FILE).save(
-    JSON.stringify({ generatedAt: new Date().toISOString(), days }),
+    JSON.stringify({ generatedAt: new Date().toISOString(), ...data }),
     { contentType: 'application/json', gzip: true });
 
   const allFile = bucket.file(`${DATA_PREFIX}/all.json`);
@@ -1759,15 +1859,13 @@ async function refreshBoiseQHc(): Promise<void> {
   // Rebuild the overlay from scratch so retracted HCs and Q swaps disappear.
   // Every region within the radius lives on the Boise stack, not the Nation
   // calendar, so there is no Nation enrichment here to preserve.
-  for (const bd of beatdowns) {
-    if (typeof bd.lat === 'number' && typeof bd.long === 'number' &&
-        milesBetween(bd.lat, bd.long, BOISE_CENTER.lat, BOISE_CENTER.long) <= BOISE_RADIUS_MILES) {
-      delete bd.nextDate;
-      delete bd.nextQ;
-      delete bd.hcCount;
-    }
+  for (const bd of boiseAreaBeatdowns(beatdowns)) {
+    delete bd.nextDate;
+    delete bd.nextQ;
+    delete bd.hcCount;
+    delete bd.upcomingQs;
   }
-  applyBoiseQHcDays(beatdowns, days);
+  applyBoiseQHcData(beatdowns, data);
 
   const allJson = JSON.stringify(beatdowns);
   if (allJson === before) {

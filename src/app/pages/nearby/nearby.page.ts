@@ -30,6 +30,9 @@ export interface Beatdown {
   nextDate?: string;
   nextQ?: string;
   hcCount?: number;
+  // Who has the Q on later dates, keyed by date (YYYY-MM-DD), where someone
+  // has signed up: from the F3 calendar, or the Boise regions' Q line-up
+  upcomingQs?: Record<string, string>;
   // Occurrences the region closed or moved to another time, keyed by date
   // (YYYY-MM-DD) — only the next 30 days, only when there's an exception
   exceptions?: Record<string, InstanceException>;
