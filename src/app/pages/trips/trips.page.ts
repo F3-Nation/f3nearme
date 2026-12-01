@@ -1,6 +1,7 @@
 import {Component, OnDestroy, OnInit} from '@angular/core';
-import {ActionSheetController, AlertController, ModalController, ToastController} from '@ionic/angular';
+import {AlertController, ModalController, ToastController} from '@ionic/angular';
 import {Subscription} from 'rxjs';
+import {MapPin, MapPoint} from 'src/app/components/bd-map/bd-map.component';
 import {Trip} from 'src/app/models/trip';
 import {BeatdownService} from 'src/app/services/beatdown.service';
 import {PushService, REMINDER_HOUR} from 'src/app/services/push.service';
@@ -10,6 +11,7 @@ import {dateRangeLabel, dayOfWeek, daysFromToday, eachDay, relativeDayLabel} fro
 import {startMinutes} from 'src/app/util/exceptions';
 import {openDirections} from 'src/app/util/external-links';
 import {milesBetween} from 'src/app/util/geo';
+import {firstDayOffset, occurrencesOn, pinTime, TimeParts, timeParts, typeLabel} from 'src/app/util/workouts';
 
 import {Beatdown, InstanceException} from '../nearby/nearby.page';
 
@@ -22,37 +24,50 @@ export interface TripBeatdown {
   exception?: InstanceException;
   /** the time to show: the one-off change on this date, else the usual */
   timeString: string;
+  time: TimeParts;
+  type: string;
+  closed: boolean;
+  /** Q and HC count, when the F3 calendar has them for this date */
+  q?: string;
+  hc?: number;
 }
 
 export interface TripDay {
   dateISO: string;
   label: string;        // Today, Tomorrow, Mon, Nov 17
   weekday: string;      // Monday
+  color: string;        // this morning's color on the map and its column
+  /** the closest workout that's actually on: the morning's pick */
+  top: TripBeatdown|null;
+  /** everything else that day, closest first */
+  others: TripBeatdown[];
   beatdowns: TripBeatdown[];
   expanded: boolean;    // show every workout, not just the closest few
 }
 
 export interface TripView {
   trip: Trip;
-  accent: string;       // this trip's color, so several cards tell apart at a glance
-  initial: string;
   rangeLabel: string;
   radiusLabel: string;
+  /** "in 7 days", "happening now", "past trip" */
+  status: string;
+  /** "3 mornings" / "2 mornings left" */
+  mornings: string;
   days: TripDay[];
   workoutCount: number;
+  closestMiles: number|null;
+  coveredDays: number;
+  region: string;
   past: boolean;
 }
 
-/** How many workouts a day shows before "show more" */
-const PREVIEW_COUNT = 3;
-
-/**
- * One color per trip, picked from the id so it never changes once the card
- * exists. Distinct enough that two trips on screen read as different.
- */
-const ACCENTS = [
-  '#2563eb', '#db2777', '#059669', '#d97706', '#7c3aed', '#0891b2', '#dc2626', '#65a30d',
-];
+/** How many more workouts a day lists under its pick before "show more" */
+const PREVIEW_COUNT = 2;
+/** Mornings get a color each, repeating on long trips */
+const DAY_COLORS = ['#ff7a3d', '#6cb8ee', '#e3b65c', '#b79be8', '#9ccf4a', '#ee8fb0', '#5fc9b4'];
+/** Only the first mornings get a named pin; more would bury the map */
+const MAX_DAY_PINS = 7;
+const MAX_OTHER_PINS = 120;
 
 @Component({
   selector: 'app-trips',
@@ -64,7 +79,10 @@ export class TripsPage implements OnInit, OnDestroy {
   trips: Trip[] = [];
   views: TripView[] = [];
   pastViews: TripView[] = [];
-  showPast = false;
+  /** The trip on screen */
+  selected: TripView|null = null;
+  pins: MapPin[] = [];
+  stay: MapPoint|null = null;
   cities: CityOption[] = [];
   loadError = false;
 
@@ -73,6 +91,7 @@ export class TripsPage implements OnInit, OnDestroy {
   readonly reminderHour = `${REMINDER_HOUR % 12 || 12}${REMINDER_HOUR >= 12 ? 'pm' : 'am'}`;
   sendingTest = false;
 
+  private selectedId: string|null = null;
   private subs = new Subscription();
 
   constructor(
@@ -80,7 +99,6 @@ export class TripsPage implements OnInit, OnDestroy {
       private readonly tripsService: TripsService,
       private readonly push: PushService,
       private readonly modalCtrl: ModalController,
-      private readonly actionSheetCtrl: ActionSheetController,
       private readonly alertCtrl: AlertController,
       private readonly toastCtrl: ToastController,
   ) {}
@@ -127,20 +145,9 @@ export class TripsPage implements OnInit, OnDestroy {
     await this.openEditor(trip);
   }
 
-  /** Edit / delete choices for a trip card */
-  async tripMenu(view: TripView) {
-    const sheet = await this.actionSheetCtrl.create({
-      header: view.trip.name,
-      buttons: [
-        {text: 'Edit trip', icon: 'create-outline', role: 'edit'},
-        {text: 'Delete trip', icon: 'trash-outline', role: 'destructive'},
-        {text: 'Cancel', icon: 'close-outline', role: 'cancel'},
-      ],
-    });
-    await sheet.present();
-    const {role} = await sheet.onDidDismiss();
-    if (role === 'edit') {await this.editTrip(view.trip);}
-    if (role === 'destructive') {await this.confirmDelete(view.trip);}
+  selectTrip(view: TripView) {
+    this.selectedId = view.trip.id;
+    this.rebuild();
   }
 
   async confirmDelete(trip: Trip) {
@@ -159,12 +166,12 @@ export class TripsPage implements OnInit, OnDestroy {
     day.expanded = !day.expanded;
   }
 
-  visibleBeatdowns(day: TripDay): TripBeatdown[] {
-    return day.expanded ? day.beatdowns : day.beatdowns.slice(0, PREVIEW_COUNT);
+  visibleOthers(day: TripDay): TripBeatdown[] {
+    return day.expanded ? day.others : day.others.slice(0, PREVIEW_COUNT);
   }
 
   hiddenCount(day: TripDay): number {
-    return Math.max(0, day.beatdowns.length - PREVIEW_COUNT);
+    return Math.max(0, day.others.length - PREVIEW_COUNT);
   }
 
   /** The address link: the phone's map app rather than a browser sheet. */
@@ -198,11 +205,6 @@ export class TripsPage implements OnInit, OnDestroy {
     }
   }
 
-  /** "5:30 am" from "5:30 am - 6:15 am"; the column is too narrow for the range */
-  startTime(timeString: string): string {
-    return (timeString ?? '').split(/\s*-\s*/)[0];
-  }
-
   trackByTrip(_index: number, view: TripView): string {
     return view.trip.id;
   }
@@ -214,12 +216,15 @@ export class TripsPage implements OnInit, OnDestroy {
   private async openEditor(trip?: Trip) {
     const modal = await this.modalCtrl.create({
       component: TripEditorComponent,
-      componentProps: {trip, cities: this.cities},
+      componentProps: {trip, cities: this.cities, beatdowns: this.allBDs ?? []},
+      cssClass: 'trip-editor-modal',
     });
     await modal.present();
     const {data, role} = await modal.onDidDismiss<Trip>();
     if (role === 'save' && data) {
       try {
+        // show the trip that was just saved
+        this.selectedId = data.id;
         this.tripsService.save(data);
         await this.toast(trip ? 'Trip updated' : 'Trip saved');
       } catch (error) {
@@ -238,61 +243,133 @@ export class TripsPage implements OnInit, OnDestroy {
       }
     }
 
-    const accents = assignAccents(this.trips);
-    const views = this.trips.map(trip => this.buildView(trip, now, expanded, accents.get(trip.id)));
+    const views = this.trips.map(trip => this.buildView(trip, now, expanded));
     this.views = views.filter(v => !v.past);
     this.pastViews = views.filter(v => v.past).reverse();
+
+    // keep the trip on screen; otherwise the soonest, else the latest past one
+    this.selected = views.find(v => v.trip.id === this.selectedId) ?? this.views[0] ?? this.pastViews[0] ?? null;
+    this.selectedId = this.selected?.trip.id ?? null;
+    this.stay = this.selected ? {lat: this.selected.trip.lat, long: this.selected.trip.long} : null;
+    this.pins = this.selected ? this.buildPins(this.selected) : [];
   }
 
-  private buildView(trip: Trip, now: Date, expanded: Map<string, boolean>, accent: string): TripView {
+  private buildView(trip: Trip, now: Date, expanded: Map<string, boolean>): TripView {
     // like the nearby list: past noon, today's workouts are over
-    const firstOffset = now.getHours() >= 12 ? 1 : 0;
+    const firstOffset = firstDayOffset(now);
+    // everything in range, once, rather than measuring per day
+    const inRange = (this.allBDs ?? [])
+        .map(bd => ({bd, miles: milesBetween(bd.lat, bd.long, trip.lat, trip.long)}))
+        .filter(entry => entry.miles <= trip.radiusMiles);
+    const milesById = new Map(inRange.map(entry => [entry.bd.id, entry.miles] as [string, number]));
+    const nearby = inRange.map(entry => entry.bd);
+
     const days: TripDay[] = eachDay(trip.startDate, trip.endDate)
         .filter(dateISO => daysFromToday(dateISO, now) >= firstOffset)
-        .map(dateISO => {
+        .map((dateISO, index) => {
           const weekday = dayOfWeek(dateISO);
+          const beatdowns = this.workoutsFor(nearby, milesById, dateISO);
+          const top = beatdowns.find(tb => !tb.closed) ?? null;
           return {
             dateISO,
             label: relativeDayLabel(dateISO, now),
             weekday: weekday.charAt(0).toUpperCase() + weekday.slice(1),
-            beatdowns: this.workoutsFor(trip, dateISO, weekday),
+            color: DAY_COLORS[index % DAY_COLORS.length],
+            top,
+            others: beatdowns.filter(tb => tb !== top),
+            beatdowns,
             expanded: expanded.get(`${trip.id}|${dateISO}`) ?? false,
           };
         });
 
+    const past = days.length === 0 && daysFromToday(trip.endDate, now) < firstOffset;
+    const startsIn = daysFromToday(trip.startDate, now);
+    const open = days.reduce((all, d) => all.concat(d.beatdowns.filter(tb => !tb.closed)), [] as TripBeatdown[]);
+    const totalDays = eachDay(trip.startDate, trip.endDate).length;
+
     return {
       trip,
-      accent,
-      initial: (trip.name.trim().charAt(0) || 'T').toUpperCase(),
       rangeLabel: dateRangeLabel(trip.startDate, trip.endDate, now),
       radiusLabel: `${trip.radiusMiles} mi`,
+      status: past ? 'Past trip' :
+          startsIn > 1 ? `Trip · in ${startsIn} days` :
+          startsIn === 1 ? 'Trip · starts tomorrow' : 'Trip · happening now',
+      mornings: past ? plural(totalDays, 'day') :
+          days.length < totalDays ? `${plural(days.length, 'morning')} left` : plural(days.length, 'morning'),
       days,
       workoutCount: days.reduce((sum, d) => sum + d.beatdowns.length, 0),
-      past: days.length === 0 && daysFromToday(trip.endDate, now) < firstOffset,
+      closestMiles: open.length ? Math.min(...open.map(tb => tb.miles)) : null,
+      coveredDays: days.filter(d => d.top).length,
+      region: mostCommon(open.map(tb => tb.bd.region)),
+      past,
     };
   }
 
   /** Workouts on that day within the trip's radius, closest first */
-  private workoutsFor(trip: Trip, dateISO: string, weekday: string): TripBeatdown[] {
-    if (!this.allBDs) {return [];}
-    return this.allBDs
-        // a one-time event shows on its date only, not every such weekday
-        .filter(bd => bd.date ? bd.date === dateISO : bd.dayOfWeek === weekday)
-        .map(bd => {
-          const exception = bd.exceptions?.[dateISO];
-          return {
-            bd,
-            miles: milesBetween(bd.lat, bd.long, trip.lat, trip.long),
-            exception,
-            timeString: exception?.status === 'different-time' && exception.timeString ?
-                exception.timeString : bd.timeString,
-          };
-        })
-        .filter(tb => tb.miles <= trip.radiusMiles)
+  private workoutsFor(nearby: Beatdown[], milesById: Map<string, number>, dateISO: string): TripBeatdown[] {
+    return occurrencesOn(nearby, dateISO)
+        .map(occ => ({
+          bd: occ.bd,
+          miles: milesById.get(occ.bd.id),
+          exception: occ.exception,
+          timeString: occ.timeString,
+          time: timeParts(occ.timeString),
+          type: typeLabel(occ.bd.type),
+          closed: occ.closed,
+          q: occ.q,
+          hc: occ.hc,
+        }))
         // one-time events lead the day so "show more" never hides them
         .sort((a, b) => Number(!a.bd.date) - Number(!b.bd.date) ||
                   a.miles - b.miles ||
                   startMinutes(a.timeString) - startMinutes(b.timeString));
+  }
+
+  /**
+   * Each morning's pick as a named pin in that morning's color, then every
+   * other spot in range as a plain time pin.
+   */
+  private buildPins(view: TripView): MapPin[] {
+    const picks: MapPin[] = [];
+    const taken = new Set<string>();
+    const locationOf = (bd: Beatdown) => `${bd.lat},${bd.long}`;
+
+    for (const day of view.days.slice(0, MAX_DAY_PINS)) {
+      if (!day.top || taken.has(locationOf(day.top.bd))) {continue;}
+      taken.add(locationOf(day.top.bd));
+      picks.push({
+        id: `${day.dateISO}|${day.top.bd.id}`,
+        lat: day.top.bd.lat,
+        long: day.top.bd.long,
+        label: `${day.weekday.slice(0, 3)} · ${day.top.bd.name}`,
+        bg: day.color,
+        fg: '#12161c',
+      });
+    }
+
+    const others = new Map<string, {pin: MapPin; miles: number}>();
+    for (const day of view.days) {
+      for (const tb of day.beatdowns) {
+        const location = locationOf(tb.bd);
+        if (tb.closed || taken.has(location) || others.has(location)) {continue;}
+        others.set(location, {
+          miles: tb.miles,
+          pin: {
+            id: tb.bd.id,
+            lat: tb.bd.lat,
+            long: tb.bd.long,
+            label: pinTime(tb.timeString),
+            title: tb.bd.name,
+            kind: tb.bd.date ? 'event' : 'default',
+          },
+        });
+      }
+    }
+    const rest = Array.from(others.values())
+        .sort((a, b) => a.miles - b.miles)
+        .slice(0, MAX_OTHER_PINS)
+        .map(entry => entry.pin);
+    return [...picks, ...rest];
   }
 
   private async toast(message: string) {
@@ -301,35 +378,16 @@ export class TripsPage implements OnInit, OnDestroy {
   }
 }
 
+const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
-/**
- * Each trip gets the color its id hashes to, and when two trips land on the
- * same one the newer trip takes the next free color. Colors therefore stay
- * put as trips are added and edited, and no two of the first eight collide.
- */
-const assignAccents = (trips: Trip[]): Map<string, string> => {
-  const byAge = [...trips].sort((a, b) => a.createdAt - b.createdAt);
-  const taken = new Set<number>();
-  const accents = new Map<string, string>();
-  for (const trip of byAge) {
-    let index = hash(trip.id) % ACCENTS.length;
-    if (taken.size < ACCENTS.length) {
-      while (taken.has(index)) {
-        index = (index + 1) % ACCENTS.length;
-      }
-    }
-    taken.add(index);
-    accents.set(trip.id, ACCENTS[index]);
+/** The value that appears most often ('' for an empty list) */
+const mostCommon = (values: string[]): string => {
+  const counts = new Map<string, number>();
+  let best = '';
+  for (const value of values) {
+    if (!value) {continue;}
+    counts.set(value, (counts.get(value) ?? 0) + 1);
+    if (!best || counts.get(value) > counts.get(best)) {best = value;}
   }
-  return accents;
-};
-
-/** FNV-1a: short ids still spread evenly across the palette */
-const hash = (value: string): number => {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < value.length; i++) {
-    h ^= value.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return h;
+  return best;
 };

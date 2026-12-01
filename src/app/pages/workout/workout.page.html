@@ -1,141 +1,197 @@
-<ion-header>
-  <ion-toolbar>
-    <ion-buttons slot="start">
-      <ion-back-button defaultHref="/nearby"></ion-back-button>
-    </ion-buttons>
-    <ion-title *ngIf="workout">{{ workout?.name || 'Workout Details' }}</ion-title>
-    <ion-buttons slot="end">
-      <ion-button (click)="shareWorkout()">
-        <ion-icon [name]="canShare ? 'share-social-outline' : 'copy-outline'" slot="icon-only"></ion-icon>
-      </ion-button>
-    </ion-buttons>
-  </ion-toolbar>
+<ion-header class="ion-no-border desktop-header">
+  <app-site-header active="find"></app-site-header>
 </ion-header>
 
 <ion-content>
-  <div *ngIf="loading" class="ion-padding ion-text-center">
+  <div *ngIf="loading" class="spinner-container">
     <ion-spinner></ion-spinner>
   </div>
 
-  <div *ngIf="error" class="ion-padding ion-text-center">
-    <ion-text color="danger">
-      <p>Error loading workout details</p>
-    </ion-text>
+  <div *ngIf="error" class="page-wrap">
+    <div class="empty-box">
+      <h3>Error loading workout details</h3>
+      <p><button type="button" class="btn sm" (click)="goBack()">Back to beatdowns near you</button></p>
+    </div>
   </div>
 
-  <div *ngIf="!loading && !error && workout" class="workout-details">
-    <!-- Map -->
-    <div class="map-container" (click)="openMap()">
-      <iframe
-        [src]="mapEmbedUrl | safe"
-        width="100%"
-        height="300"
-        style="border:0"
-        allowfullscreen
-        loading="lazy"
-        referrerpolicy="no-referrer-when-downgrade">
-      </iframe>
-    </div>
+  <main *ngIf="!loading && !error && workout" class="page-wrap detail">
+    <button type="button" class="back" (click)="goBack()">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      Back to beatdowns near you
+    </button>
 
+    <section class="top">
+      <div class="lead">
+        <div class="heading">
+          <div class="badges">
+            <span class="badge" [ngClass]="'tone-' + tone" *ngIf="workout.type">{{ type }}</span>
+            <span class="badge flag" *ngIf="workout.date">One-time event</span>
+            <span class="badge" *ngIf="workout.region">{{ workout.region }}</span>
+          </div>
+          <h1 class="cond">{{ workout.name }}</h1>
+          <p class="address">
+            <a [href]="directionsUrl" (click)="$event.preventDefault(); openDirections()">{{ workout.address }}</a>
+            <ng-container *ngIf="workout.milesFromMe"> · <strong>{{ workout.milesFromMe | number:'1.0-1' }} mi</strong> from you</ng-container>
+          </p>
+        </div>
 
-    <ion-button expand="block" (click)="openDirections()">
-      <ion-icon name="navigate-outline" slot="start"></ion-icon>
-      Get Directions
-    </ion-button>
+        <div class="panel featured next">
+          <div class="next-when">
+            <ng-container *ngIf="next; else noNext">
+              <span class="eyebrow accent">Next beatdown · {{ nextDayLabel }}</span>
+              <span class="cond next-time">
+                {{ nextTime.start }}<span class="tail"> {{ nextTime.meridiem }}<ng-container *ngIf="nextTime.end"> – {{ nextTime.end }}</ng-container></span>
+              </span>
+              <span class="changed" *ngIf="next.timeChanged">Time change: usually {{ workout.timeString }}</span>
+            </ng-container>
+            <ng-template #noNext>
+              <span class="eyebrow accent">{{ workout.date ? 'One-time event' : 'Every ' + whenLabel(workout) }}</span>
+              <span class="cond next-time small">{{ whenLabel(workout) }} · {{ workout.timeString }}</span>
+            </ng-template>
+          </div>
+          <div class="facts">
+            <div>
+              <div class="eyebrow">{{ workout.date ? 'When' : 'Every' }}</div>
+              <div class="fact">{{ whenLabel(workout) }}</div>
+            </div>
+            <div *ngIf="nextLabel && workout.nextQ">
+              <div class="eyebrow">Q</div>
+              <div class="fact">{{ workout.nextQ }}</div>
+            </div>
+            <div *ngIf="nextLabel && workout.hcCount">
+              <div class="eyebrow">HC</div>
+              <div class="fact">{{ workout.hcCount }} PAX</div>
+            </div>
+          </div>
+          <div class="actions">
+            <button type="button" class="btn" (click)="openDirections()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z"/></svg>
+              Get directions
+            </button>
+            <button type="button" class="btn ghost sm" (click)="shareWorkout()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 12v7h16v-7M12 3v13M7 8l5-5 5 5"/></svg>
+              {{ canShare ? 'Share' : 'Copy link' }}
+            </button>
+            <button type="button" class="btn ghost sm" (click)="openWebsite()" *ngIf="workout.website">
+              <ion-icon name="globe-outline" aria-hidden="true"></ion-icon>
+              Region website
+            </button>
+          </div>
+        </div>
+      </div>
 
-    <!-- Workout Details -->
-    <ion-card>
-      <ion-card-header>
-        <ion-card-title>{{workout.name}}</ion-card-title>
-        <ion-card-subtitle>
-          {{whenLabel(workout)}} at {{workout.timeString}}
-          <ion-badge class="one-time-badge" *ngIf="workout.date">One-time event</ion-badge>
-        </ion-card-subtitle>
-      </ion-card-header>
+      <!-- Map -->
+      <div class="map" (click)="openMap()" role="link" tabindex="0" (keyup.enter)="openMap()" aria-label="Open this spot in your maps app">
+        <app-bd-map [pins]="pins" [selectedId]="workout.id" [interactive]="false" [fitKey]="workout.id" [zoom]="15"></app-bd-map>
+        <div class="map-fade" aria-hidden="true"></div>
+        <div class="map-note">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>
+          <div><strong>{{ workout.address }}</strong><br>Tap to open in your maps app</div>
+        </div>
+      </div>
+    </section>
 
-      <ion-card-content>
-        <ion-list lines="none">
-          <ion-item class="exception" *ngFor="let ex of exceptions" [class.closed]="ex.exception.status === 'closed'">
-            <ion-icon [name]="ex.exception.status === 'closed' ? 'close-circle-outline' : 'time-outline'" slot="start"></ion-icon>
-            <ion-label class="ion-text-wrap">
+    <section class="columns">
+      <div class="col wide">
+        <!-- closed days and time changes -->
+        <div class="panel" *ngIf="exceptions.length">
+          <h2 class="cond">Schedule changes</h2>
+          <div class="exception" *ngFor="let ex of exceptions" [class.closed]="ex.exception.status === 'closed'">
+            <ion-icon [name]="ex.exception.status === 'closed' ? 'close-circle-outline' : 'time-outline'" aria-hidden="true"></ion-icon>
+            <div>
               <ng-container *ngIf="ex.exception.status === 'closed'">
-                <h2>{{ ex.label }}: Closed</h2>
-                <p>No workout this day</p>
+                <div class="ex-title">{{ ex.label }}: Closed</div>
+                <div class="ex-sub">No workout this day</div>
               </ng-container>
               <ng-container *ngIf="ex.exception.status === 'different-time'">
-                <h2>{{ ex.label }}: Time change</h2>
-                <p><span class="changed-time">{{ ex.exception.timeString }}</span> instead of {{ workout.timeString }}</p>
+                <div class="ex-title">{{ ex.label }}: Time change</div>
+                <div class="ex-sub"><span class="changed-time">{{ ex.exception.timeString }}</span> instead of {{ workout.timeString }}</div>
               </ng-container>
-            </ion-label>
-          </ion-item>
+            </div>
+          </div>
+        </div>
 
-          <ion-item class="up-next" *ngIf="nextLabel && (workout.nextQ || workout.hcCount)">
-            <ion-icon name="calendar-outline" slot="start"></ion-icon>
-            <ion-label class="ion-text-wrap">
-              <h2>{{ nextLabel }}</h2>
-              <p class="q-hc-line">
-                <ng-container *ngIf="workout.nextQ"><b>Q:</b>&nbsp;{{ workout.nextQ }}</ng-container>
-                <ion-badge class="hc-badge" *ngIf="workout.hcCount">{{ workout.hcCount }} HC{{ workout.hcCount === 1 ? '' : 's' }}</ion-badge>
-              </p>
-            </ion-label>
-          </ion-item>
+        <div class="panel" *ngIf="upcoming.length">
+          <div class="panel-head">
+            <h2 class="cond">Upcoming here</h2>
+            <span class="aside">Next 2 weeks</span>
+          </div>
+          <div class="table-scroll">
+            <div class="table">
+              <div class="row head"><span>Date</span><span>Time</span><span>Workout</span><span>Q</span><span>HC</span></div>
+              <a class="row" *ngFor="let u of upcoming" [routerLink]="u.other ? ['/workout', u.occ.bd.id] : null" [class.closed]="u.occ.closed" [class.linked]="u.other">
+                <span class="date">{{ u.dateLabel }}</span>
+                <span>
+                  <ng-container *ngIf="!u.occ.closed">{{ u.time }}</ng-container>
+                  <span class="badge closed" *ngIf="u.occ.closed">Closed</span>
+                  <span class="badge flag" *ngIf="u.occ.timeChanged">Time change</span>
+                </span>
+                <span class="what">{{ u.occ.bd.name }}<span class="muted" *ngIf="u.occ.bd.type"> · {{ u.occ.bd.type }}</span></span>
+                <span>{{ u.occ.q || '—' }}</span>
+                <span><span class="badge hc" *ngIf="u.occ.hc">{{ u.occ.hc }} HC{{ u.occ.hc === 1 ? '' : 's' }}</span><ng-container *ngIf="!u.occ.hc">—</ng-container></span>
+              </a>
+            </div>
+          </div>
+          <p class="fine">Qs and HC counts come from the F3 calendar and only show for each workout's next meeting.</p>
+        </div>
 
-          <ion-item>
-            <ion-icon name="location-outline" slot="start"></ion-icon>
-            <ion-label class="ion-text-wrap" (click)="openDirections()">
-              <h2>{{workout.address}}</h2>
-              <p *ngIf="workout.milesFromMe">About {{workout.milesFromMe | number:'1.0-1'}} miles away</p>
-            </ion-label>
-          </ion-item>
+        <!-- Related Workouts -->
+        <div class="panel" *ngIf="relatedWorkouts.length > 0">
+          <h2 class="cond">More at this location</h2>
+          <a class="line" *ngFor="let related of relatedWorkouts" [routerLink]="['/workout', related.id]">
+            <span><strong>{{ related.name }}</strong><span class="muted" *ngIf="related.type"> · {{ related.type }}</span></span>
+            <span class="cond line-end">{{ whenLabel(related) }} · {{ related.timeString }}</span>
+          </a>
+        </div>
+      </div>
 
-          <ion-item *ngIf="workout.type">
-            <ion-icon name="fitness-outline" slot="start"></ion-icon>
-            <ion-label class="ion-text-wrap">
-              <h2>Type</h2>
-              <p>{{workout.type}}</p>
-            </ion-label>
-          </ion-item>
+      <div class="col">
+        <div class="panel" *ngIf="!workout.date || relatedWorkouts.length">
+          <h2 class="cond">Weekly schedule</h2>
+          <div class="week">
+            <button type="button" class="cell" *ngFor="let cell of week"
+              [class.on]="cell.time" [class.current]="cell.current" [disabled]="!cell.linkId" (click)="openWeekCell(cell)"
+              [attr.aria-label]="cell.short + (cell.time ? ' ' + cell.time : ' no workout')">
+              <span class="d">{{ cell.short }}</span>
+              <span class="t cond" *ngIf="cell.time">{{ cell.time }}</span>
+              <span class="t none" *ngIf="!cell.time">—</span>
+              <span class="more" *ngIf="cell.more">+{{ cell.more }}</span>
+            </button>
+          </div>
+          <p class="fine" *ngIf="relatedWorkouts.length">Highlighted: {{ workout.name }}. The other days are separate workouts at this same spot.</p>
+        </div>
 
-          <ion-item *ngIf="workout.region">
-            <ion-icon name="globe-outline" slot="start"></ion-icon>
-            <ion-label class="ion-text-wrap">
-              <h2>Region</h2>
-              <p>{{workout.region}}</p>
-            </ion-label>
-          </ion-item>
+        <div class="panel">
+          <h2 class="cond">Know before you go</h2>
+          <dl class="know">
+            <ng-container *ngIf="workout.type"><dt>Type</dt><dd>{{ workout.type }}</dd></ng-container>
+            <ng-container *ngIf="workout.region"><dt>Region</dt><dd>{{ workout.region }}</dd></ng-container>
+            <dt>When</dt><dd>{{ whenLabel(workout) }} at {{ workout.timeString }}</dd>
+            <dt>Where</dt><dd><a [href]="directionsUrl" (click)="$event.preventDefault(); openDirections()">{{ workout.address }}</a></dd>
+            <ng-container *ngIf="workout.notes"><dt>Notes</dt><dd [innerHTML]="workout.notes | linkify"></dd></ng-container>
+            <ng-container *ngIf="workout.website"><dt>Website</dt><dd><a [href]="workout.website" target="_blank" rel="noopener">Visit region website</a></dd></ng-container>
+          </dl>
+        </div>
 
-          <ion-item *ngIf="workout.notes">
-            <ion-icon name="information-circle-outline" slot="start"></ion-icon>
-            <ion-label class="ion-text-wrap">
-              <h2>Notes</h2>
-              <p [innerHTML]="workout.notes | linkify"></p>
-            </ion-label>
-          </ion-item>
-        </ion-list>
+        <div class="panel" *ngIf="nearby.length">
+          <h2 class="cond">Same morning, nearby</h2>
+          <a class="line" *ngFor="let n of nearby" [routerLink]="['/workout', n.bd.id]">
+            <span><strong>{{ n.bd.name }}</strong><span class="muted"> · {{ n.type }}<ng-container *ngIf="n.hc"> · {{ n.hc }} HC</ng-container></span></span>
+            <span class="cond line-end">{{ n.time }} · {{ n.miles | number:'1.1-1' }} mi</span>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+</ion-content>
 
-        <ion-button expand="block" fill="clear" (click)="openWebsite()" *ngIf="workout.website">
-          <ion-icon name="globe-outline" slot="start"></ion-icon>
-          Visit Region Website
-        </ion-button>
-      </ion-card-content>
-    </ion-card>
-
-    <!-- Related Workouts -->
-    <ion-card *ngIf="relatedWorkouts.length > 0">
-      <ion-card-header>
-        <ion-card-title>More at this Location</ion-card-title>
-      </ion-card-header>
-
-      <ion-card-content>
-        <ion-list>
-          <ion-item *ngFor="let workout of relatedWorkouts" [routerLink]="['/workout', workout.id]">
-            <ion-label>
-              <h2>{{workout.name}}</h2>
-              <p>{{whenLabel(workout)}} at {{workout.timeString}}</p>
-            </ion-label>
-          </ion-item>
-        </ion-list>
-      </ion-card-content>
-    </ion-card>
-  </div>
-</ion-content> 
+<!-- phones: the main action stays in reach -->
+<ion-footer class="ion-no-border mobile-bar" *ngIf="!loading && !error && workout">
+  <button type="button" class="icon-btn" (click)="shareWorkout()" [attr.aria-label]="canShare ? 'Share' : 'Copy link'">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 12v7h16v-7M12 3v13M7 8l5-5 5 5"/></svg>
+  </button>
+  <button type="button" class="btn" (click)="openDirections()">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z"/></svg>
+    Get directions
+  </button>
+</ion-footer>

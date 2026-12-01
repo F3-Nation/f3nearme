@@ -1,11 +1,50 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, Optional } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { BeatdownService } from '../../services/beatdown.service';
 import { Beatdown, InstanceException } from '../nearby/nearby.page';
 import { upcomingExceptions } from 'src/app/util/exceptions';
-import { whenLabel } from 'src/app/util/dates';
-import { ToastController } from '@ionic/angular';
+import { DAY_NAMES, relativeDayLabel, whenLabel } from 'src/app/util/dates';
+import { IonRouterOutlet, NavController, ToastController } from '@ionic/angular';
 import { directionsWebUrl, openDirections, openPlace, openWebsite } from 'src/app/util/external-links';
+import { MapPin } from 'src/app/components/bd-map/bd-map.component';
+import { milesBetween } from 'src/app/util/geo';
+import { Occurrence, occurrencesOn, startLabel, TimeParts, timeParts, typeLabel, TypeTone, typeTone, upcomingOccurrences } from 'src/app/util/workouts';
+import { startMinutes } from 'src/app/util/exceptions';
+
+/** A line in "Upcoming here": one workout at this location on one date */
+interface UpcomingRow {
+  occ: Occurrence;
+  dateLabel: string;
+  time: string;
+  /** another workout that shares this location, rather than the one on the page */
+  other: boolean;
+}
+
+/** One cell of the weekly grid */
+interface WeekCell {
+  short: string;          // MON
+  time: string;           // "5:30", '' when nothing meets that day
+  more: number;           // further workouts here the same day
+  /** this page's own day */
+  current: boolean;
+  /** the workout to open from this cell (another one at this location) */
+  linkId: string | null;
+}
+
+/** Another workout the same morning, close by */
+interface NearbyRow {
+  bd: Beatdown;
+  miles: number;
+  time: string;
+  type: string;
+  hc?: number;
+}
+
+/** How far to look for "same morning, nearby" */
+const NEARBY_MILES = 10;
+const NEARBY_COUNT = 4;
+/** How many days of "Upcoming here" to list */
+const UPCOMING_DAYS = 14;
 
 @Component({
   selector: 'app-workout',
@@ -15,7 +54,6 @@ import { directionsWebUrl, openDirections, openPlace, openWebsite } from 'src/ap
 export class WorkoutPage implements OnInit {
   workout: Beatdown;
   relatedWorkouts: Beatdown[] = [];
-  mapEmbedUrl: string;
   directionsUrl: string;
   loading = true;
   error = false;
@@ -25,11 +63,24 @@ export class WorkoutPage implements OnInit {
   /** Upcoming closed or time-changed occurrences (next 30 days), labeled like nextLabel */
   exceptions: Array<{label: string; exception: InstanceException}> = [];
 
+  type = '';
+  tone: TypeTone = 'other';
+  pins: MapPin[] = [];
+  /** The next time this workout actually meets (closed days skipped) */
+  next: Occurrence | null = null;
+  nextTime: TimeParts | null = null;
+  nextDayLabel = '';
+  upcoming: UpcomingRow[] = [];
+  week: WeekCell[] = [];
+  nearby: NearbyRow[] = [];
+
   constructor(
     private route: ActivatedRoute,
     private router: Router,
     private beatdownService: BeatdownService,
-    private toastController: ToastController
+    private toastController: ToastController,
+    private navCtrl: NavController,
+    @Optional() private routerOutlet: IonRouterOutlet,
   ) {
     // Check if Web Share API is available
     this.canShare = 'share' in navigator;
@@ -73,6 +124,9 @@ export class WorkoutPage implements OnInit {
           return;
         }
         this.workout = workout;
+        this.type = typeLabel(workout.type);
+        this.tone = workout.date ? 'event' : typeTone(workout.type);
+        this.pins = [{id: workout.id, lat: workout.lat, long: workout.long, label: workout.name}];
         this.nextLabel = this.getNextLabel(workout.nextDate);
         // no Q/HC line for an occurrence that isn't happening
         if (workout.nextDate && workout.exceptions?.[workout.nextDate]?.status === 'closed') {
@@ -80,9 +134,10 @@ export class WorkoutPage implements OnInit {
         }
         this.exceptions = upcomingExceptions(workout, new Date())
           .map(({dateISO, exception}) => ({label: this.getNextLabel(dateISO), exception}));
-        this.mapEmbedUrl = `https://maps.google.com/maps?q=${workout.lat},${workout.long}&t=m&z=16&output=embed`;
         this.directionsUrl = directionsWebUrl(workout.lat, workout.long);
+        this.buildSchedule();
         this.loadRelatedWorkouts();
+        this.loadNearby();
         this.loading = false;
       },
       error: (err) => {
@@ -142,9 +197,73 @@ export class WorkoutPage implements OnInit {
             return (a.date ?? '9').localeCompare(b.date ?? '9') ||
               days.indexOf(a.dayOfWeek) - days.indexOf(b.dayOfWeek);
           });
+        this.buildSchedule();
       },
       error: (err) => {
         console.error('Error loading related workouts:', err);
+      }
+    });
+  }
+
+  /**
+   * What's on at this location: the next time this workout meets, the next
+   * two weeks across everything that shares the spot, and the weekly grid.
+   */
+  private buildSchedule() {
+    const now = new Date();
+    const here = [this.workout, ...this.relatedWorkouts];
+    const occurrences = upcomingOccurrences(here, now, UPCOMING_DAYS);
+
+    this.next = occurrences.find(o => o.bd.id === this.workout.id && !o.closed) ?? null;
+    this.nextTime = this.next ? timeParts(this.next.timeString) : null;
+    this.nextDayLabel = this.next ? this.getNextLabel(this.next.dateISO) : '';
+
+    this.upcoming = occurrences.map(occ => ({
+      occ,
+      dateLabel: relativeDayLabel(occ.dateISO, now),
+      time: startLabel(occ.timeString),
+      other: occ.bd.id !== this.workout.id,
+    }));
+
+    // Monday first, the way a training week reads
+    this.week = [1, 2, 3, 4, 5, 6, 0].map(index => {
+      const dayName = DAY_NAMES[index];
+      const onDay = here.filter(bd => !bd.date && bd.dayOfWeek === dayName)
+          .sort((a, b) => startMinutes(a.timeString) - startMinutes(b.timeString));
+      const mine = onDay.find(bd => bd.id === this.workout.id);
+      const shown = mine ?? onDay[0];
+      return {
+        short: dayName.slice(0, 3).toUpperCase(),
+        time: shown ? timeParts(shown.timeString).start : '',
+        more: Math.max(0, onDay.length - 1),
+        current: !!mine,
+        linkId: shown && !mine ? shown.id : null,
+      };
+    });
+  }
+
+  /** Other workouts the same morning as the next one here, closest first */
+  private loadNearby() {
+    if (!this.next) return;
+    const {dateISO} = this.next;
+    const {lat, long} = this.workout;
+    this.beatdownService.getNearbyBeatdowns().subscribe({
+      next: (all) => {
+        this.nearby = occurrencesOn(all, dateISO)
+          .filter(o => !o.closed && !(o.bd.lat === lat && o.bd.long === long))
+          .map(o => ({
+            bd: o.bd,
+            miles: milesBetween(o.bd.lat, o.bd.long, lat, long),
+            time: timeParts(o.timeString).start,
+            type: typeLabel(o.bd.type),
+            hc: o.hc,
+          }))
+          .filter(row => row.miles <= NEARBY_MILES)
+          .sort((a, b) => a.miles - b.miles)
+          .slice(0, NEARBY_COUNT);
+      },
+      error: (err) => {
+        console.error('Error loading nearby workouts:', err);
       }
     });
   }
@@ -180,6 +299,21 @@ export class WorkoutPage implements OnInit {
     return whenLabel(workout);
   }
 
+  /** Back to wherever the visitor came from; a shared link lands on Find */
+  goBack() {
+    if (this.routerOutlet?.canGoBack()) {
+      this.navCtrl.back();
+    } else {
+      this.navCtrl.navigateBack('/nearby');
+    }
+  }
+
+  openWeekCell(cell: WeekCell) {
+    if (cell.linkId) {
+      this.router.navigate(['/workout', cell.linkId]);
+    }
+  }
+
   openWebsite() {
     if (this.workout.website) {
       openWebsite(this.workout.website);
@@ -193,4 +327,4 @@ export class WorkoutPage implements OnInit {
   openMap() {
     openPlace(this.workout.lat, this.workout.long);
   }
-} 
+}

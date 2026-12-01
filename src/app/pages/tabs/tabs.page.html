@@ -1,12 +1,17 @@
 <ion-tabs>
-  <ion-tab-bar slot="bottom" class="floating-tab-bar">
-    <ion-tab-button tab="nearby" mode="md">
-      <ion-icon name="navigate"></ion-icon>
-      <ion-label>Near me</ion-label>
-    </ion-tab-button>
-    <ion-tab-button tab="trips" mode="md">
-      <ion-icon name="airplane"></ion-icon>
-      <ion-label>Trips</ion-label>
-    </ion-tab-button>
-  </ion-tab-bar>
+  <!-- phones only: on a wide screen the top bar carries these links -->
+  <nav class="tab-bar" aria-label="Primary">
+    <a class="tab" routerLink="/nearby" [class.on]="active === 'find'">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      Find
+    </a>
+    <a class="tab" routerLink="/nearby" [queryParams]="{view: 'map'}" [class.on]="active === 'map'">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg>
+      Map
+    </a>
+    <a class="tab" routerLink="/trips" [class.on]="active === 'trips'">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 16l20-8-6 12-3-5z"/></svg>
+      Downrange
+    </a>
+  </nav>
 </ion-tabs>

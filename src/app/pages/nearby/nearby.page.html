@@ -1,54 +1,42 @@
-<ion-header [translucent]="true">
-  <ion-toolbar>
-    <div class="header-controls" *ngIf="!filterText">
-      <span class="header-label">WITHIN</span>
-      <ion-button mode="md" (click)="presentActionSheet()" fill="clear" size="small">
-        {{ limit }} miles
-        <ion-icon name="chevron-down"></ion-icon>
-      </ion-button>
-      <span class="header-label">OF</span>
-      <ion-button mode="md" (click)="openRegionModal()" fill="clear" size="small">
-        {{ fromLabel }}
-        <ion-icon name="chevron-down"></ion-icon>
-      </ion-button>
-    </div>
-    <div class="header-controls" *ngIf="filterText">
-      <ion-button class="clear-search-button" mode="md" fill="clear" (click)="clearSearch()">
-        CLEAR SEARCH RESULTS
-      </ion-button>
-    </div>
-  </ion-toolbar>
-  <ion-toolbar class="search-bar-container">
-    <ion-searchbar
-      mode="ios"
-      [(ngModel)]="filterText"
-      [debounce]="500"
-      (ionChange)="setNearbyBeatdowns()"
-      placeholder="Find a workout">
-    </ion-searchbar>
-  </ion-toolbar>
+<ion-header class="ion-no-border">
+  <app-site-header active="find">
+    <label class="search">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <span class="sr-only">Search workouts</span>
+      <input
+        type="search"
+        [value]="filterText || ''"
+        (input)="onSearchInput($event)"
+        placeholder="Search AOs, regions, types or a city…"
+        enterkeyhint="search"
+        autocomplete="off">
+      <button type="button" class="clear" *ngIf="filterText" (click)="clearSearch()" aria-label="Clear search">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </label>
+    <button type="button" class="pill where" (click)="openRegionModal()">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" class="pin-icon"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>
+      <span class="where-label">{{ fromLabel }}</span>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" class="caret"><path d="M6 9l6 6 6-6"/></svg>
+    </button>
+    <button type="button" class="pill radius" (click)="presentActionSheet()" [disabled]="!!filterText" aria-label="Change search distance">
+      Within {{ limit }} mi
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" class="caret"><path d="M6 9l6 6 6-6"/></svg>
+    </button>
+  </app-site-header>
+
+  <!-- Location warning -->
+  <div class="notice" *ngIf="locationFailure" role="status">
+    <ion-icon name="warning-outline" aria-hidden="true"></ion-icon>
+    <span>
+      Location services disabled.
+      <ng-container *ngIf="ipLocation">Estimating location based on IP address.</ng-container>
+    </span>
+    <a [href]="locationHelpLink" target="_blank" rel="noopener">How to enable</a>
+  </div>
 </ion-header>
 
-<ion-content [fullscreen]="true">
-  <!-- Location warning -->
-  <ion-header *ngIf="locationFailure">
-    <ion-toolbar color="warning">
-      <ion-title mode="md">
-        Location services disabled
-      </ion-title>
-      <ion-buttons slot="end">
-        <ion-button [href]="locationHelpLink" target="_blank">
-          <ion-icon name="help-circle-outline"></ion-icon>
-        </ion-button>
-      </ion-buttons>
-    </ion-toolbar>
-    <ion-toolbar *ngIf="ipLocation">
-      <ion-title class="padding-none">
-        Estimating location based on IP address
-      </ion-title>
-    </ion-toolbar>
-  </ion-header>
-
+<ion-content [fullscreen]="true" [class.map-open]="mapOpen">
   <!-- Region Modal -->
   <ion-modal [isOpen]="showRegionModal" (ionModalDidDismiss)="closeRegionModal()">
     <ng-template>
@@ -70,12 +58,12 @@
         ></ion-searchbar>
 
         <ion-list>
-          <ion-item (click)="selectMyLocation()">
+          <ion-item button detail="false" (click)="selectMyLocation()">
             <ion-label>Use My Location</ion-label>
             <ion-icon name="location" slot="end"></ion-icon>
           </ion-item>
 
-          <ion-item *ngFor="let city of filteredCities" (click)="selectCity(city)">
+          <ion-item button detail="false" *ngFor="let city of filteredCities" (click)="selectCity(city)">
             <ion-label class="ion-text-wrap">
               <h2>{{city.city}}</h2>
               <ion-text color="primary" *ngIf="city.distance >= 0"><p>{{city.distance | number:'1.0-1'}} miles away</p></ion-text>
@@ -87,113 +75,190 @@
     </ng-template>
   </ion-modal>
 
-  <!-- Main content -->
-  <div *ngIf="allBDs; else loading">
-    <!-- list of workouts, grouped by day -->
-    <div *ngFor="let day of days">
-      <h2 class="padding">
-        {{ day.dateDisplay }}
-      </h2>
-      <div class="bd-cards-container">
-        <ion-card class="bd-card" *ngFor="let bd of day.beatdowns" [class.has-link]="bd.website" [class.one-time]="bd.date" [class.closed]="exceptionFor(bd, day)?.status === 'closed'" [routerLink]="['/workout', bd.id]">
-          <!-- this occurrence was closed by the region -->
-          <div class="closed-stamp" *ngIf="exceptionFor(bd, day)?.status === 'closed'">Closed this day</div>
+  <main class="page-wrap find" *ngIf="allBDs; else loading">
 
-          <!-- website link -->
-          <ion-button class="website-link" fill="clear" [href]="bd.website" target="_blank" *ngIf="bd.website" (click)="$event.stopPropagation()">
-            <ion-icon name="open-outline" slot="icon-only"></ion-icon>
-          </ion-button>
+    <!-- the closest workout on the first day there is one -->
+    <section class="hero panel" *ngIf="hero as h" aria-label="Closest beatdown">
+      <div class="hero-main">
+        <div class="eyebrow accent"><span class="dot" aria-hidden="true"></span>{{ heroEyebrow }}</div>
+        <div class="hero-title">
+          <h1 class="cond">{{ h.bd.name }}</h1>
+          <div class="cond hero-time">
+            {{ h.time.start }}<span class="tail"> {{ h.time.meridiem }}<ng-container *ngIf="h.time.end"> – {{ h.time.end }}</ng-container></span>
+          </div>
+        </div>
+        <div class="hero-meta">
+          <span *ngIf="userLocation"><strong>{{ h.bd.milesFromMe | number:'1.1-1' }} mi</strong> away</span>
+          <span>{{ h.bd.address }}</span>
+          <span>{{ h.type }}<ng-container *ngIf="h.occ.q"> · Q: <strong>{{ h.occ.q }}</strong></ng-container></span>
+          <span *ngIf="h.occ.timeChanged" class="changed">Time change: usually {{ h.usualStart }}</span>
+        </div>
+      </div>
+      <div class="hero-side">
+        <div class="hero-hc" *ngIf="h.occ.hc">
+          <strong class="cond">{{ h.occ.hc }}</strong> hard committed
+        </div>
+        <div class="hero-actions">
+          <a class="btn" [routerLink]="['/workout', h.bd.id]">Details</a>
+          <button type="button" class="btn ghost" (click)="openDirections($event, h.bd)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z"/></svg>
+            Directions
+          </button>
+        </div>
+      </div>
+    </section>
 
-          <!-- header -->
-          <ion-card-header>
-            <ion-card-subtitle>
-              <ng-container *ngIf="userLocation">
-                <ion-text color="dark">{{ bd.milesFromMe | number:'1.1-1' }} mi</ion-text>
-                •
-              </ng-container>
-              <ng-container *ngIf="exceptionFor(bd, day)?.status === 'different-time'; else usualTime">
-                <s class="usual-time">{{ bd.timeString }}</s>
-                <span class="changed-time">{{ exceptionFor(bd, day)?.timeString }}</span>
-                <ion-badge class="time-change-badge">Time change</ion-badge>
-              </ng-container>
-              <ng-template #usualTime>{{ bd.timeString }}</ng-template>
-              <ion-badge class="one-time-badge" *ngIf="bd.date">One-time event</ion-badge>
-            </ion-card-subtitle>
-            <ion-card-title [innerHtml]="bd.name | highlight:filterText"></ion-card-title>
-          </ion-card-header>
-
-          <!-- details -->
-          <ion-card-content>
-            <p *ngIf="showRegion"><b>Region:</b>&nbsp;<span [innerHtml]="bd.region | highlight:filterText"></span></p>
-            <p><b>Type:</b>&nbsp;<span [innerHtml]="bd.type | highlight:filterText"></span></p>
-            <p class="q-hc-line" *ngIf="bd.nextDate === day.dateISO && (bd.nextQ || bd.hcCount) && exceptionFor(bd, day)?.status !== 'closed'">
-              <ng-container *ngIf="bd.nextQ"><b>Q:</b>&nbsp;{{ bd.nextQ }}</ng-container>
-              <ion-badge class="hc-badge" *ngIf="bd.hcCount">{{ bd.hcCount }} HC{{ bd.hcCount === 1 ? '' : 's' }}</ion-badge>
-            </p>
-            <p>
-              <a
-                href="https://www.google.com/maps/dir/?api=1&destination={{bd.lat}},{{bd.long}}"
-                [innerHtml]="bd.address | highlight:filterText"
-                (click)="openDirections($event, bd)">
-              </a>
-            </p>
-            <p [innerHtml]="bd.notes | highlight:filterText"></p>
-          </ion-card-content>
-        </ion-card>
+    <!-- day and type filters -->
+    <div class="filters" *ngIf="dayPills.length || typeFilter !== 'All'">
+      <div class="days" role="group" aria-label="Day">
+        <button type="button" class="pill" [class.on]="!dayFilter" (click)="pickDay(null)">All days</button>
+        <button type="button" class="pill" *ngFor="let d of dayPills; trackBy: trackByDay" [class.on]="dayFilter === d.dateISO" (click)="pickDay(d.dateISO)">
+          {{ d.dateDisplay }}<span class="sub" *ngIf="d.sub">{{ d.sub }}</span>
+        </button>
+      </div>
+      <div class="types" role="group" aria-label="Workout type" *ngIf="typeOptions.length > 1">
+        <button type="button" class="chip" *ngFor="let t of typeOptions" [class.on]="typeFilter === t" (click)="pickType(t)">{{ t }}</button>
       </div>
     </div>
 
-    <!-- no workouts nearby -->
-    <div *ngIf="days && days.length === 0" class="empty-state">
-      <ion-text color="medium">
-        <h3 class="padding">
-          {{ emptyText }}
-        </h3>
-      </ion-text>
+    <div class="split">
+      <section class="list" aria-label="Workouts">
+        <p class="results-for" *ngIf="filterText && !filterTooShort">
+          Results for “{{ filterText }}”
+          <button type="button" class="link" (click)="clearSearch()">Clear search</button>
+        </p>
+
+        <!-- list of workouts, grouped by day -->
+        <div class="day" *ngFor="let day of visibleDays; trackBy: trackByDay">
+          <div class="day-head">
+            <h2 class="cond">{{ day.dateDisplay }} <span class="sub" *ngIf="day.sub">{{ day.sub }}</span></h2>
+            <span class="count">{{ day.rows.length }} workout{{ day.rows.length === 1 ? '' : 's' }}</span>
+          </div>
+
+          <article
+            class="card"
+            *ngFor="let row of day.rows; trackBy: trackByRow"
+            [id]="'card-' + row.key"
+            [class.sel]="selected?.key === row.key"
+            [class.closed]="row.occ.closed">
+            <button type="button" class="cardmain" (click)="onCardClick(row)" [attr.aria-label]="row.aria">
+              <div class="when">
+                <span class="cond start">{{ row.time.start }}</span>
+                <span class="tail" *ngIf="row.time.meridiem">{{ row.time.meridiem }}<ng-container *ngIf="row.time.end"> – {{ row.time.end }}</ng-container></span>
+                <s class="usual" *ngIf="row.occ.timeChanged">{{ row.usualStart }}</s>
+              </div>
+              <div class="main">
+                <div class="title">
+                  <span class="name" [innerHtml]="row.bd.name | highlight:filterText"></span>
+                  <span class="badge" [ngClass]="'tone-' + row.tone" [innerHtml]="row.type | highlight:filterText"></span>
+                  <span class="badge flag" *ngIf="row.bd.date">One-time event</span>
+                  <span class="badge flag" *ngIf="row.occ.timeChanged">Time change</span>
+                  <span class="badge closed" *ngIf="row.occ.closed">Closed this day</span>
+                </div>
+                <span class="where-line">
+                  <span [innerHtml]="row.bd.address | highlight:filterText"></span>
+                  <ng-container *ngIf="row.occ.q"> · Q: {{ row.occ.q }}</ng-container>
+                </span>
+                <span class="region" *ngIf="showRegion">Region: <span [innerHtml]="row.bd.region | highlight:filterText"></span></span>
+                <span class="notes" *ngIf="row.bd.notes" [innerHtml]="row.bd.notes | highlight:filterText"></span>
+                <span class="hc-line" *ngIf="row.occ.hc"><span class="badge hc">{{ row.occ.hc }} HC{{ row.occ.hc === 1 ? '' : 's' }}</span></span>
+              </div>
+              <div class="dist" *ngIf="userLocation">
+                <span class="cond">{{ row.bd.milesFromMe | number:'1.1-1' }}<span class="unit"> mi</span></span>
+              </div>
+            </button>
+            <!-- website link -->
+            <a class="site" *ngIf="row.bd.website" [href]="row.bd.website" target="_blank" rel="noopener" [attr.aria-label]="row.bd.region + ' website'">
+              <ion-icon name="open-outline" aria-hidden="true"></ion-icon>
+            </a>
+          </article>
+        </div>
+
+        <!-- no workouts nearby -->
+        <div *ngIf="days && days.length === 0" class="empty-box">
+          <h3>{{ typeFilter !== 'All' ? 'No beatdowns match' : emptyText }}</h3>
+          <p *ngIf="typeFilter !== 'All'">
+            Nothing of that type here.
+            <button type="button" class="link" (click)="pickType('All')">Show all types</button>
+          </p>
+        </div>
+
+        <!-- Empty state if no location is selected and modal is closed -->
+        <div *ngIf="!selectedLocation" class="empty-box">
+          <h3>No location selected</h3>
+          <p>Please choose a region or city to see nearby workouts.</p>
+          <p><button type="button" class="btn sm" (click)="openRegionModal()">Choose location</button></p>
+        </div>
+
+        <!-- Show approximate location message if available -->
+        <div *ngIf="(!days || days?.length === 0) && userLocation" class="suggest">
+          <p>{{ approximateLocationMessage }}</p>
+
+          <!-- Show nearby cities -->
+          <div class="cities" *ngIf="cities; else loading">
+            <button type="button" class="city" *ngFor="let city of cities.slice(0, 5)" (click)="selectCity(city)">
+              <span class="city-name">{{ city.city }}</span>
+              <span class="city-miles" *ngIf="city.distance >= 0">{{ city.distance | number:'1.0-1' }} miles away</span>
+              <span class="city-regions">{{ city.regions.length === 1 ? 'Region' : 'Regions' }}: {{ city.regions.join(', ') }}</span>
+            </button>
+            <p *ngIf="cities.length === 0">No nearby cities found 🤔</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="map" aria-label="Map" *ngIf="selectedLocation">
+        <app-bd-map
+          [pins]="pins"
+          [selectedId]="selectedPinId"
+          [home]="homePoint"
+          [ringCenter]="ringCenter"
+          [ringMiles]="filterText ? null : limit"
+          [fitKey]="mapFitKey"
+          (pinSelect)="onPinSelect($event)">
+        </app-bd-map>
+
+        <div class="map-top">
+          <button type="button" class="pill overlay to-list" (click)="setMapOpen(false)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+            List
+          </button>
+          <button type="button" class="pill overlay" (click)="presentActionSheet()" *ngIf="!filterText">Within {{ limit }} mi</button>
+        </div>
+
+        <button type="button" class="icon-btn recenter" (click)="map?.recenter()" aria-label="Re-center the map">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+        </button>
+
+        <!-- phones: the preview is one big button to the full map -->
+        <button type="button" class="open-map" (click)="setMapOpen(true)" aria-label="Open the full map">
+          <span class="open-map-label">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+            Full map
+          </span>
+        </button>
+
+        <div class="map-card" *ngIf="selected as s">
+          <div class="info">
+            <div class="eyebrow accent">{{ s.day.dateDisplay }} · {{ s.startLabel }}</div>
+            <div class="cond name">{{ s.bd.name }}</div>
+            <div class="sub">
+              {{ s.bd.address }}<ng-container *ngIf="userLocation"> · {{ s.bd.milesFromMe | number:'1.1-1' }} mi</ng-container><ng-container *ngIf="s.occ.hc"> · {{ s.occ.hc }} HC</ng-container>
+            </div>
+          </div>
+          <a class="btn light sm" [routerLink]="['/workout', s.bd.id]">View AO</a>
+          <button type="button" class="btn ghost sm" (click)="openDirections($event, s.bd)">Directions</button>
+        </div>
+      </section>
     </div>
+  </main>
 
-    <!-- Empty state if no location is selected and modal is closed -->
-    <div *ngIf="!selectedLocation" class="empty-state">
-      <ion-text color="medium">
-        <h3 class="padding">
-          No location selected.<br>
-          Please choose a region or city to see nearby workouts.
-        </h3>
-      </ion-text>
-    </div>
-
-    <!-- Show approximate location message if available -->
-    <div *ngIf="(!days || days?.length === 0) && userLocation" class="ion-padding">
-      <p>{{ approximateLocationMessage }}</p>
-      
-      <!-- Show nearby cities -->
-      <ion-list class="nearby-cities" *ngIf="cities; else loading">
-        <ion-item *ngFor="let city of cities.slice(0, 5)" (click)="selectCity(city)">
-          <ion-label class="ion-text-wrap">
-            <h2>{{city.city}}</h2>
-            <ion-text color="primary" *ngIf="city.distance >= 0"><p>{{city.distance | number:'1.0-1'}} miles away</p></ion-text>
-            <p>{{city.regions.length === 1 ? 'Region' : 'Regions'}}: {{city.regions.join(', ')}}</p>
-          </ion-label>
-        </ion-item>
-
-        <ion-item *ngIf="cities.length === 0">
-          <ion-label>
-            <p>No nearby cities found 🤔</p>
-          </ion-label>
-        </ion-item>
-      </ion-list>
-    </div>
-    
-
-    <!-- infinite scroll handler -->
-    <ion-infinite-scroll threshold="100px" (ionInfinite)="loadOneWeek($event)" [disabled]="days?.length === 0">
-      <ion-infinite-scroll-content
-        loadingSpinner="crescent"
-        loadingText="Loading more...">
-      </ion-infinite-scroll-content>
-    </ion-infinite-scroll>
-  </div>
-
+  <!-- infinite scroll handler -->
+  <ion-infinite-scroll threshold="100px" (ionInfinite)="loadOneWeek($event)" [disabled]="!days || days.length === 0 || !!dayFilter">
+    <ion-infinite-scroll-content
+      loadingSpinner="crescent"
+      loadingText="Loading more...">
+    </ion-infinite-scroll-content>
+  </ion-infinite-scroll>
 </ion-content>
 
 <!-- loading spinner -->

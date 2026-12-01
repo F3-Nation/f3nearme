@@ -33,6 +33,7 @@
               "src/maps.html"
             ],
             "styles": ["src/theme/variables.scss", "src/global.scss"],
+            "allowedCommonJsDependencies": ["leaflet"],
             "scripts": [],
             "aot": false,
             "vendorChunk": true,

@@ -5,6 +5,7 @@ import { IonicModule } from '@ionic/angular';
 import { WorkoutPageRoutingModule } from './workout-routing.module';
 import { WorkoutPage } from './workout.page';
 import { PipesModule } from '../../pipes/pipes.module';
+import { SharedModule } from '../../components/shared.module';
 import { LinkifyPipe } from '../../pipes/linkify.pipe';
 
 @NgModule({
@@ -13,7 +14,8 @@ import { LinkifyPipe } from '../../pipes/linkify.pipe';
     FormsModule,
     IonicModule,
     WorkoutPageRoutingModule,
-    PipesModule
+    PipesModule,
+    SharedModule
   ],
   declarations: [
     WorkoutPage,

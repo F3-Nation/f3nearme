@@ -1,0 +1,99 @@
+:host {
+  display: block;
+}
+
+.site-header {
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--bg);
+  padding-top: var(--ion-safe-area-top, 0px);
+}
+
+.inner {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 14px 32px;
+  // as tall as the Find page's search row, so the bar doesn't jump between tabs
+  min-height: 75px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: var(--text);
+}
+
+.wordmark {
+  font: 700 24px var(--font-cond);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+nav {
+  display: flex;
+  gap: 4px;
+
+  a {
+    padding: 10px 14px;
+    border-radius: 10px;
+    color: var(--muted);
+    text-decoration: none;
+    font-weight: 500;
+
+    &:hover {
+      color: var(--text);
+    }
+
+    &.on {
+      background: var(--nav-on);
+      color: var(--text);
+    }
+  }
+}
+
+.extras {
+  flex: 1 1 320px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+// On a phone the tab bar does the navigating; the header is just the page's
+// own controls.
+@media (max-width: 899px) {
+  .brand,
+  nav {
+    display: none;
+  }
+
+  .inner {
+    padding: 10px 18px;
+    min-height: 0;
+  }
+
+  .extras {
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px;
+
+    &:empty {
+      display: none;
+    }
+  }
+
+  .site-header:has(.extras:empty) {
+    border-bottom: none;
+
+    .inner {
+      padding: 0;
+    }
+  }
+}

@@ -3,6 +3,7 @@ import {NgModule} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {IonicModule} from '@ionic/angular';
 
+import {SharedModule} from '../../components/shared.module';
 import {PipesModule} from '../../pipes/pipes.module';
 
 import {NearbyPageRoutingModule} from './nearby-routing.module';
@@ -15,6 +16,7 @@ import {NearbyPage} from './nearby.page';
     FormsModule,
     NearbyPageRoutingModule,
     PipesModule,
+    SharedModule,
   ],
   declarations: [NearbyPage]
 })

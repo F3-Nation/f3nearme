@@ -1,0 +1,18 @@
+<header class="site-header">
+  <div class="inner">
+    <a class="brand" routerLink="/nearby" aria-label="F3 Near Me home">
+      <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+        <rect width="30" height="30" rx="8" fill="#FF7A3D"/>
+        <path d="M10 23V7l11 4-11 4" fill="none" stroke="#1B0D04" stroke-width="2.4" stroke-linejoin="round"/>
+      </svg>
+      <span class="wordmark">F3 NEAR ME</span>
+    </a>
+    <nav aria-label="Primary">
+      <a routerLink="/nearby" [class.on]="active === 'find'">Find</a>
+      <a routerLink="/trips" [class.on]="active === 'trips'">Downrange</a>
+    </nav>
+    <div class="extras">
+      <ng-content></ng-content>
+    </div>
+  </div>
+</header>

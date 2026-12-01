@@ -1,12 +1,9 @@
 /*
  * App Global CSS
  * ----------------------------------------------------------------------------
- * Put style rules here that you want to apply globally. These styles are for
- * the entire app and not just one component. Additionally, this file can be
- * used as an entry point to import other CSS/Sass files to be included in the
- * output CSS.
- * For more information on global stylesheets, visit the documentation:
- * https://ionicframework.com/docs/layout/global-stylesheets
+ * Design tokens and the handful of building blocks every screen shares
+ * (pills, badges, buttons, panels, map pins). Page-specific layout lives in
+ * each page's own stylesheet.
  */
 
 /* Core CSS required for Ionic components to work properly */
@@ -25,13 +22,132 @@
 @import "~@ionic/angular/css/text-transformation.css";
 @import "~@ionic/angular/css/flex-utils.css";
 
+@import "~leaflet/dist/leaflet.css";
+
+:root {
+  --bg: #f6f7f9;
+  --bg-raised: #ffffff;
+  --surface: #ffffff;
+  --surface-featured: #fff7f2;
+  --surface-sunken: #eef0f3;
+  --surface-3: #e9ecf0;
+  --line: #dfe3e8;
+  --line-soft: #e6e9ed;
+  --line-2: #d3d8df;
+  --line-3: #c3cad3;
+  --line-hover: #aeb7c2;
+  --text: #12161c;
+  --text-2: #2e3742;
+  --muted: #5a6573;
+  --dim: #6b7684;
+  --accent: #ff7a3d;
+  --accent-hover: #ff8750;
+  --accent-text: #c2470f;
+  --accent-ink: #1b0d04;
+  --accent-soft: #ffe6d9;
+  --accent-soft-text: #9a3a0c;
+  --accent-line: #f5cdb8;
+  --blue: #1e88d2;
+  --blue-ink: #ffffff;
+  --green: #3f6600;
+  --gold: #8a6410;
+  --nav-on: #e9ecf0;
+  --tone-bootcamp-bg: #ffe6d9;
+  --tone-bootcamp-fg: #9a3a0c;
+  --tone-run-bg: #dceefb;
+  --tone-run-fg: #0f5c91;
+  --tone-ruck-bg: #f6eccf;
+  --tone-ruck-fg: #6e5208;
+  --tone-gear-bg: #ece3fa;
+  --tone-gear-fg: #5b3a9a;
+  --tone-event-bg: #fbebc8;
+  --tone-event-fg: #7a5200;
+  --tone-closed-bg: #fbdcdc;
+  --tone-closed-fg: #a12626;
+  --tone-hc-bg: #e6f3c4;
+  --tone-hc-fg: #3f6600;
+  --pin-default-bg: #12161c;
+  --pin-default-fg: #ffffff;
+  --overlay: rgba(255, 255, 255, 0.94);
+  --shadow: 0 8px 24px rgba(18, 22, 28, 0.14);
+  --font-cond: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+}
+
+// Dark follows the system setting
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b0e13;
+    --bg-raised: #0e1218;
+    --surface: #131820;
+    --surface-featured: #16191f;
+    --surface-sunken: #10151c;
+    --surface-3: #1e2631;
+    --line: #222a35;
+    --line-soft: #1c232d;
+    --line-2: #29313c;
+    --line-3: #333c48;
+    --line-hover: #3a4452;
+    --text: #eceef1;
+    --text-2: #c9d0d8;
+    --muted: #9ba5b1;
+    --dim: #7d8794;
+    --accent-text: #ff8a52;
+    --accent-soft: #3a2216;
+    --accent-soft-text: #ffb08a;
+    --accent-line: #3a2a20;
+    --blue: #6cc4ff;
+    --blue-ink: #06131d;
+    --green: #c8f25c;
+    --gold: #e8c982;
+    --nav-on: #1a212b;
+    --tone-bootcamp-bg: #3a2216;
+    --tone-bootcamp-fg: #ffb08a;
+    --tone-run-bg: #14293a;
+    --tone-run-fg: #9ed6ff;
+    --tone-ruck-bg: #2e2716;
+    --tone-ruck-fg: #e8c982;
+    --tone-gear-bg: #2a2236;
+    --tone-gear-fg: #cdb6f2;
+    --tone-event-bg: #3a2a12;
+    --tone-event-fg: #f2c979;
+    --tone-closed-bg: #3a1a1a;
+    --tone-closed-fg: #ff9d9d;
+    --tone-hc-bg: #26301a;
+    --tone-hc-fg: #c8f25c;
+    --pin-default-bg: #1e2631;
+    --pin-default-fg: #eceef1;
+    --overlay: rgba(19, 24, 32, 0.95);
+    --shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  }
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-size: 15px;
+}
+
+ion-content {
+  --background: var(--bg);
+  --color: var(--text);
+}
+
+a {
+  color: var(--accent-text);
+}
+
+.cond {
+  font-family: var(--font-cond);
+}
+
 .padding {
   padding: 0 16px;
 }
 
 .highlight {
-  background: #bad7fb;
-  color: #333;
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
+  border-radius: 3px;
 }
 
 .center-container,
@@ -52,11 +168,422 @@
   }
 }
 
-ion-card.ios {
-  margin: 16px;
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
-// the floating tab pill overlaps the bottom of the tabbed pages, so give
-// their scrollable content room to clear it
-ion-tabs ion-content {
-  --padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+
+// ---------------------------------------------------------------------------
+// Building blocks
+// ---------------------------------------------------------------------------
+
+.eyebrow {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+
+  &.accent {
+    color: var(--accent-text);
+  }
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 24px;
+
+  &.featured {
+    background: var(--surface-featured);
+    border-color: var(--accent-line);
+  }
+
+  @media (max-width: 899px) {
+    border-radius: 18px;
+    padding: 16px;
+  }
+}
+
+.pill {
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  color: var(--text-2);
+  font: 500 14px var(--ion-font-family);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  flex: none;
+
+  &:hover {
+    border-color: var(--line-hover);
+  }
+
+  &.on {
+    background: var(--text);
+    color: var(--bg);
+    border-color: var(--text);
+    font-weight: 600;
+  }
+
+  .sub {
+    opacity: 0.65;
+    font-weight: 400;
+  }
+}
+
+.chip {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font: 500 14px var(--ion-font-family);
+  cursor: pointer;
+  white-space: nowrap;
+  flex: none;
+
+  &:hover {
+    color: var(--text);
+  }
+
+  &.on {
+    background: var(--surface-3);
+    color: var(--text);
+    border-color: var(--line-3);
+  }
+}
+
+.badge {
+  display: inline-block;
+  font: 600 11px var(--ion-font-family);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--surface-3);
+  color: var(--text-2);
+  white-space: nowrap;
+
+  &.tone-bootcamp { background: var(--tone-bootcamp-bg); color: var(--tone-bootcamp-fg); }
+  &.tone-run { background: var(--tone-run-bg); color: var(--tone-run-fg); }
+  &.tone-ruck { background: var(--tone-ruck-bg); color: var(--tone-ruck-fg); }
+  &.tone-gear { background: var(--tone-gear-bg); color: var(--tone-gear-fg); }
+  &.tone-event,
+  &.flag { background: var(--tone-event-bg); color: var(--tone-event-fg); }
+  &.closed { background: var(--tone-closed-bg); color: var(--tone-closed-fg); }
+  &.hc { background: var(--tone-hc-bg); color: var(--tone-hc-fg); }
+}
+
+.btn {
+  height: 48px;
+  padding: 0 22px;
+  border-radius: 12px;
+  border: none;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: 600 15px var(--ion-font-family);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-decoration: none;
+  white-space: nowrap;
+
+  &:hover {
+    background: var(--accent-hover);
+    color: var(--accent-ink);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  &.ghost {
+    border: 1px solid var(--line-3);
+    background: transparent;
+    color: var(--text);
+    font-weight: 500;
+
+    &:hover {
+      border-color: var(--line-hover);
+      background: transparent;
+    }
+  }
+
+  &.light {
+    background: var(--text);
+    color: var(--bg);
+  }
+
+  &.danger {
+    border: 1px solid var(--tone-closed-bg);
+    background: transparent;
+    color: var(--tone-closed-fg);
+    font-weight: 500;
+  }
+
+  &.sm {
+    height: 44px;
+    padding: 0 16px;
+    font-size: 14px;
+  }
+
+  &.xs {
+    height: 36px;
+    padding: 0 14px;
+    border-radius: 10px;
+    font-size: 13px;
+  }
+
+  &.block {
+    display: flex;
+    width: 100%;
+  }
+
+  ion-icon {
+    font-size: 17px;
+    flex: none;
+  }
+}
+
+.icon-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  color: var(--text-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: none;
+  font-size: 18px;
+  text-decoration: none;
+
+  &:hover {
+    border-color: var(--line-hover);
+    color: var(--text);
+  }
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  background: var(--tone-ruck-bg);
+  color: var(--tone-ruck-fg);
+  font-size: 13px;
+  line-height: 1.4;
+
+  ion-icon {
+    font-size: 18px;
+    flex: none;
+  }
+
+  a {
+    color: inherit;
+    font-weight: 600;
+    margin-left: auto;
+    white-space: nowrap;
+  }
+}
+
+.page-wrap {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 28px 32px 48px;
+
+  @media (max-width: 899px) {
+    padding: 16px 18px 28px;
+  }
+}
+
+.empty-box {
+  padding: 48px 24px;
+  text-align: center;
+  color: var(--muted);
+  border: 1px dashed var(--line-2);
+  border-radius: 16px;
+
+  h3 {
+    margin: 0;
+    font: 600 26px var(--font-cond);
+    color: var(--text);
+  }
+
+  p {
+    margin: 8px 0 0;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Map (Leaflet renders outside Angular's style encapsulation)
+// ---------------------------------------------------------------------------
+
+.leaflet-container {
+  background: var(--surface-sunken);
+  font-family: var(--ion-font-family);
+}
+
+// One light tile style serves both themes: calmed down so the pins lead,
+// and inverted (hue kept, so water stays blue) when the system is dark.
+.leaflet-tile-pane {
+  filter: saturate(0.55) contrast(0.92) brightness(1.03);
+}
+
+@media (prefers-color-scheme: dark) {
+  .leaflet-tile-pane {
+    filter: invert(1) hue-rotate(180deg) saturate(0.45) brightness(0.82) contrast(0.92);
+  }
+}
+
+.bd-pin-anchor,
+.bd-home-anchor {
+  background: none;
+  border: none;
+}
+
+.bd-pin {
+  position: absolute;
+  left: 0;
+  top: -6px;
+  transform: translate(-50%, -100%);
+  background: var(--pin-bg, var(--pin-default-bg));
+  color: var(--pin-fg, var(--pin-default-fg));
+  font: 600 13px var(--ion-font-family);
+  padding: 6px 10px;
+  border-radius: 10px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+  white-space: nowrap;
+  cursor: pointer;
+
+  &::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: -5px;
+    width: 10px;
+    height: 10px;
+    background: inherit;
+    transform: translateX(-50%) rotate(45deg);
+  }
+
+  &.event {
+    --pin-bg: #e3b65c;
+    --pin-fg: #1b1204;
+  }
+
+  &.selected {
+    --pin-bg: #ff7a3d;
+    --pin-fg: #1b0d04;
+    font-weight: 700;
+  }
+}
+
+.bd-home {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--blue);
+  border: 3px solid var(--bg);
+  box-shadow: 0 0 0 8px rgba(64, 160, 230, 0.2);
+
+  &.stay {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    border: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--blue-ink);
+  }
+}
+
+.leaflet-bar {
+  border: none !important;
+  box-shadow: none !important;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  a,
+  a:first-child,
+  a:last-child {
+    width: 44px;
+    height: 44px;
+    line-height: 42px;
+    border-radius: 12px;
+    border: 1px solid var(--line-2);
+    background: var(--surface);
+    color: var(--text-2);
+    font-weight: 400;
+
+    &:hover {
+      background: var(--surface);
+      color: var(--text);
+      border-color: var(--line-hover);
+    }
+
+    &.leaflet-disabled {
+      background: var(--surface);
+      color: var(--line-3);
+    }
+  }
+}
+
+.leaflet-touch .leaflet-bar a {
+  width: 44px;
+  height: 44px;
+  line-height: 42px;
+}
+
+.leaflet-top.leaflet-right .leaflet-control {
+  margin: 16px 16px 0 0;
+}
+
+.leaflet-container .leaflet-control-attribution {
+  background: var(--overlay);
+  color: var(--dim);
+  font-size: 10px;
+
+  a {
+    color: var(--muted);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Ionic overlays
+// ---------------------------------------------------------------------------
+
+ion-modal.trip-editor-modal {
+  @media (min-width: 768px) {
+    --width: 480px;
+    --height: min(860px, 92vh);
+    --border-radius: 20px;
+  }
+}
+
+ion-modal {
+  --border-color: var(--line);
 }

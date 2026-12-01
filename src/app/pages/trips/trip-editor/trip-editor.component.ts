@@ -1,13 +1,19 @@
-import {Component, Input, OnInit} from '@angular/core';
+import {Component, Input, OnDestroy, OnInit} from '@angular/core';
 import {ModalController} from '@ionic/angular';
 import {DEFAULT_TRIP_RADIUS, MAX_TRIP_DAYS, Trip, TRIP_RADIUS_OPTIONS} from 'src/app/models/trip';
 import {GeocodeResult, GeocodingService} from 'src/app/services/geocoding.service';
 import {TripsService} from 'src/app/services/trips.service';
 import {CityOption} from 'src/app/util/cities';
 import {addDays, eachDay, todayISO, toLocalISO} from 'src/app/util/dates';
+import {milesBetween} from 'src/app/util/geo';
+import {happensOn} from 'src/app/util/workouts';
+
+import {Beatdown} from '../../nearby/nearby.page';
 
 /** How many F3 cities to suggest while typing */
 const CITY_SUGGESTIONS = 5;
+/** Typing pauses this long before addresses are looked up */
+const TYPEAHEAD_DEBOUNCE_MS = 350;
 
 /**
  * Add or edit a trip: pick a place (an address via the geocoder, or one of
@@ -18,11 +24,16 @@ const CITY_SUGGESTIONS = 5;
   templateUrl: './trip-editor.component.html',
   styleUrls: ['./trip-editor.component.scss'],
 })
-export class TripEditorComponent implements OnInit {
+export class TripEditorComponent implements OnInit, OnDestroy {
   /** Present when editing; absent for a new trip */
   @Input() trip?: Trip;
   /** Cities with F3 workouts, for instant suggestions without a lookup */
   @Input() cities: CityOption[] = [];
+  /** Every workout, to preview what a trip will turn up before it's saved */
+  @Input() beatdowns: Beatdown[] = [];
+
+  /** What the trip as entered would find; null until a place is picked */
+  preview: {count: number; days: number; closestMiles: number|null}|null = null;
 
   readonly radiusOptions = TRIP_RADIUS_OPTIONS;
   readonly maxTripDays = MAX_TRIP_DAYS;
@@ -41,6 +52,10 @@ export class TripEditorComponent implements OnInit {
   searching = false;
   searchError = '';
   searched = false;
+
+  private typeTimer: ReturnType<typeof setTimeout>|null = null;
+  /** Counts lookups, so a slow answer to an older query can't replace a newer one */
+  private lookupSeq = 0;
 
   constructor(
       private readonly modalCtrl: ModalController,
@@ -65,6 +80,39 @@ export class TripEditorComponent implements OnInit {
       this.endDate = this.trip.endDate;
       this.radiusMiles = this.trip.radiusMiles;
     }
+    this.updatePreview();
+  }
+
+  /** Count the workouts the trip as entered would line up */
+  updatePreview() {
+    if (!this.place || !this.startDate || !this.endDate || this.tooLong) {
+      this.preview = null;
+      return;
+    }
+    const nearby = this.beatdowns
+        .map(bd => ({bd, miles: milesBetween(bd.lat, bd.long, this.place.lat, this.place.long)}))
+        .filter(entry => entry.miles <= this.radiusMiles);
+    const [first, last] = [this.startDate, this.endDate].sort();
+    const days = eachDay(first, last, MAX_TRIP_DAYS);
+    let count = 0;
+    let closestMiles: number|null = null;
+    for (const dateISO of days) {
+      for (const {bd, miles} of nearby) {
+        if (!happensOn(bd, dateISO) || bd.exceptions?.[dateISO]?.status === 'closed') {continue;}
+        count++;
+        if (closestMiles === null || miles < closestMiles) {closestMiles = miles;}
+      }
+    }
+    this.preview = {count, days: days.length, closestMiles};
+  }
+
+  setRadius(miles: number) {
+    this.radiusMiles = miles;
+    this.updatePreview();
+  }
+
+  ngOnDestroy() {
+    clearTimeout(this.typeTimer);
   }
 
   get isEdit(): boolean {
@@ -85,10 +133,12 @@ export class TripEditorComponent implements OnInit {
     return this.dayCount > MAX_TRIP_DAYS;
   }
 
-  /** Typing: suggest matching F3 cities instantly (no network) */
+  /**
+   * Typing: matching F3 cities show instantly (no network), and after a
+   * short pause so do matching addresses.
+   */
   onQueryInput(event: Event) {
-    // Ionic 6's ionInput detail is the raw input event; the value is on the element
-    this.query = `${(event.target as HTMLIonSearchbarElement)?.value ?? ''}`;
+    this.query = `${(event.target as HTMLInputElement)?.value ?? ''}`;
     this.addressResults = [];
     this.searchError = '';
     this.searched = false;
@@ -97,22 +147,38 @@ export class TripEditorComponent implements OnInit {
         this.cities.filter(c => c.city.toLowerCase().includes(q) ||
                                 c.regions.some(r => r.toLowerCase().includes(q)))
             .slice(0, CITY_SUGGESTIONS);
+
+    clearTimeout(this.typeTimer);
+    this.lookupSeq++;  // anything still in flight is for older text
+    this.searching = false;
+    if (q.length >= 3) {
+      this.typeTimer = setTimeout(() => this.lookup(text => this.geocoding.suggest(text)), TYPEAHEAD_DEBOUNCE_MS);
+    }
   }
 
-  /** Enter / the search button: look the text up as an address */
-  async searchAddress() {
+  /** Enter: the thorough address search, for what the typeahead didn't find */
+  searchAddress() {
+    clearTimeout(this.typeTimer);
+    return this.lookup(text => this.geocoding.search(text));
+  }
+
+  private async lookup(find: (text: string) => Promise<GeocodeResult[]>) {
     const q = this.query.trim();
-    if (q.length < 3 || this.searching) {return;}
+    if (q.length < 3) {return;}
+    const seq = ++this.lookupSeq;
     this.searching = true;
     this.searchError = '';
     try {
-      this.addressResults = await this.geocoding.search(q);
+      const results = await find(q);
+      if (seq !== this.lookupSeq) {return;}
+      this.addressResults = results;
       this.searched = true;
     } catch (error) {
+      if (seq !== this.lookupSeq) {return;}
       console.error('Address lookup failed:', error);
       this.searchError = 'Address lookup failed. Check your connection and try again.';
     } finally {
-      this.searching = false;
+      if (seq === this.lookupSeq) {this.searching = false;}
     }
   }
 
@@ -131,11 +197,15 @@ export class TripEditorComponent implements OnInit {
 
   /** Back to the search box to pick a different place */
   changePlace() {
+    clearTimeout(this.typeTimer);
+    this.lookupSeq++;
+    this.searching = false;
     this.place = null;
     this.query = '';
     this.citySuggestions = [];
     this.addressResults = [];
     this.searched = false;
+    this.preview = null;
   }
 
   /** Native date inputs: the OS picker on phones, a clearable field on desktop */
@@ -146,6 +216,7 @@ export class TripEditorComponent implements OnInit {
     if (this.endDate < this.startDate) {
       this.endDate = this.startDate;
     }
+    this.updatePreview();
   }
 
   onEndChange(event: Event) {
@@ -155,6 +226,7 @@ export class TripEditorComponent implements OnInit {
     if (this.endDate < this.startDate) {
       this.startDate = this.endDate;
     }
+    this.updatePreview();
   }
 
   cancel() {
@@ -178,11 +250,15 @@ export class TripEditorComponent implements OnInit {
   }
 
   private choose(place: GeocodeResult) {
+    clearTimeout(this.typeTimer);
+    this.lookupSeq++;
+    this.searching = false;
     this.place = place;
     // a new trip takes the place's name; an edit keeps whatever it was called
     if (!this.isEdit || !this.name.trim()) {this.name = place.label;}
     this.citySuggestions = [];
     this.addressResults = [];
+    this.updatePreview();
   }
 }
 

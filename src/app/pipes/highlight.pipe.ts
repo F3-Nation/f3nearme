@@ -5,11 +5,12 @@ import {Pipe, PipeTransform} from '@angular/core';
 })
 export class HighlightPipe implements PipeTransform {
   transform(value: any, args: any): any {
-    if (!args) {
+    if (!args || !value) {
       return value;
     }
 
-    const regex = new RegExp(args, 'gi');
+    // the search text is matched literally, whatever characters it holds
+    const regex = new RegExp(args.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
     const match = value.match(regex);
 
     if (!match) {

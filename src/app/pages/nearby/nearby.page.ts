@@ -1,9 +1,13 @@
-import {Component} from '@angular/core';
+import {Component, OnDestroy, OnInit, ViewChild} from '@angular/core';
+import {ActivatedRoute, Router} from '@angular/router';
 import {ActionSheetController, Platform} from '@ionic/angular';
+import {Subscription} from 'rxjs';
+import {BdMapComponent, MapPin, MapPoint} from 'src/app/components/bd-map/bd-map.component';
 import {openDirections} from 'src/app/util/external-links';
 import {BeatdownService} from '../../services/beatdown.service';
 import {startMinutes} from 'src/app/util/exceptions';
 import {milesBetween} from 'src/app/util/geo';
+import {Occurrence, occurrenceOn, pinTime, startLabel, TimeParts, timeParts, typeLabel, TypeTone, typeTone} from 'src/app/util/workouts';
 
 export interface Beatdown {
   id: string;
@@ -41,9 +45,25 @@ export interface InstanceException {
 
 interface Day {
   daysFromToday: number;  // 0 for today, 1 tomorrow, etc
-  dateDisplay: string;    // Today, Tomorrow, Wednesday, Monday July 12, etc
+  dateDisplay: string;    // Today, Tomorrow, Wednesday, "Mon, Jul 12", etc
+  sub: string;            // the date beside a relative name: "Wed, Dec 2" / "Dec 3"
   dateISO: string;        // YYYY-MM-DD, to match against Beatdown.nextDate
   beatdowns: Beatdown[];  // the beatdowns ordered by distance from you
+  rows: Row[];            // the same beatdowns, ready to draw
+}
+
+/** One card in the list: a beatdown as it happens on one day */
+interface Row {
+  key: string;            // unique per beatdown per day
+  bd: Beatdown;
+  day: Day;
+  occ: Occurrence;        // closed / time change / Q / HC for this day
+  time: TimeParts;
+  startLabel: string;     // "5:30 AM"
+  usualStart: string;     // the struck-through usual time on a time change
+  type: string;
+  tone: TypeTone;
+  aria: string;
 }
 
 interface Coords {
@@ -77,6 +97,17 @@ const DEFAULT_LIMIT = 30;
 
 const MIN_FILTER_TEXT_LENGTH = 3;
 
+/** How long to wait after the last keystroke before searching */
+const SEARCH_DEBOUNCE_MS = 400;
+/** The type chips: "All", the most common few nearby, and one-time events */
+const ALL_TYPES = 'All';
+const EVENTS_TYPE = 'Events';
+const MAX_TYPE_CHIPS = 4;
+/** More pins than this just paints the map solid */
+const MAX_PINS = 250;
+/** The list and the map sit side by side from this width up */
+const WIDE_SCREEN = '(min-width: 900px)';
+
 const DAYS = [
   'sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'
 ];
@@ -100,7 +131,9 @@ const STATE_MAP = {
   templateUrl: 'nearby.page.html',
   styleUrls: ['nearby.page.scss']
 })
-export class NearbyPage {
+export class NearbyPage implements OnInit, OnDestroy {
+  @ViewChild(BdMapComponent) map?: BdMapComponent;
+
   allBDs: Beatdown[];
   nearbyMap = new Map<string, Beatdown[]>;
   /** Where the next loadOneWeek starts, in days from today (null: from the top) */
@@ -111,6 +144,28 @@ export class NearbyPage {
   limit = this.loadLimit();
   showRegion = false;
   filterText: string;
+
+  /** The day pills: the first week's days that have a workout */
+  dayPills: Day[] = [];
+  /** The picked day (YYYY-MM-DD), or null for every day */
+  dayFilter: string | null = null;
+  /** `days`, narrowed to the picked day */
+  visibleDays: Day[] = [];
+  typeOptions: string[] = [];
+  typeFilter = ALL_TYPES;
+  /** The closest workout on the first day there is one */
+  hero: Row | null = null;
+  /** The highlighted card, and its pin on the map */
+  selected: Row | null = null;
+  selectedPinId: string | null = null;
+  pins: MapPin[] = [];
+  mapFitKey = '';
+  /** Phones only: the map fills the screen (the Map tab, or "Full map") */
+  mapOpen = false;
+
+  private rowByPin = new Map<string, Row>();
+  private searchTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly subs = new Subscription();
 
   myLocation: Coords | null = null;
   selectedLocation: Coords | null = null;
@@ -131,11 +186,26 @@ export class NearbyPage {
       private readonly beatdownService: BeatdownService,
       private readonly actionSheetController: ActionSheetController,
       private readonly platform: Platform,
+      private readonly route: ActivatedRoute,
+      private readonly router: Router,
   ) {}
 
   ngOnInit() {
+    this.subs.add(this.route.queryParamMap.subscribe(params => {
+      const open = params.get('view') === 'map';
+      if (open !== this.mapOpen) {
+        this.mapOpen = open;
+        // the map just changed size; frame it for the new shape
+        setTimeout(() => this.map?.recenter(), 60);
+      }
+    }));
     this.setMyLocation();
     this.loadBeatdowns();
+  }
+
+  ngOnDestroy() {
+    this.subs.unsubscribe();
+    clearTimeout(this.searchTimer);
   }
 
   /** The address link: the phone's map app rather than a browser sheet. */
@@ -212,7 +282,12 @@ export class NearbyPage {
   private async fetchIPLocation() {
     try {
       const response = await fetch('https://ipapi.co/json/');
-      this.ipLocation = await response.json();
+      const ipLocation = await response.json();
+      // a rate-limited lookup answers with an error body and no coordinates
+      if (!Number.isFinite(ipLocation?.latitude) || !Number.isFinite(ipLocation?.longitude)) {
+        return;
+      }
+      this.ipLocation = ipLocation;
       
       // Only set location if we don't have one yet
       if (!this.selectedLocation) {
@@ -281,7 +356,7 @@ export class NearbyPage {
     this.days = [];
 
     // filter down to the bds within N miles (as the crow flies)
-    const nearby = this.allBDs.filter(bd => {
+    const inRange = this.allBDs.filter(bd => {
       const dist = this.distance(
           bd.lat,
           bd.long,
@@ -301,6 +376,12 @@ export class NearbyPage {
 
       return this.filterText ? this.appliesToFilter(bd) : dist < this.limit;
     });
+
+    // the type chips come from what's actually around; the chosen one then
+    // narrows the list
+    this.typeOptions = this.buildTypeOptions(inRange);
+    if (!this.typeOptions.includes(this.typeFilter)) this.typeFilter = ALL_TYPES;
+    const nearby = inRange.filter(bd => this.matchesType(bd));
 
     // sort the bds by distance from your location if using my location,
     // otherwise sort by time and then alphabetically
@@ -330,6 +411,14 @@ export class NearbyPage {
       this.loadOneWeek();
       if (!nearby.some(bd => bd.date)) break;
     }
+
+    this.dayPills = this.days.slice(0, 6);
+    if (!this.dayPills.some(d => d.dateISO === this.dayFilter)) this.dayFilter = null;
+    this.mapFitKey = [
+      this.selectedLocation.latitude, this.selectedLocation.longitude, this.limit,
+      this.filterText ?? '', this.typeFilter,
+    ].join('|');
+    this.refreshView();
   }
 
   /**
@@ -367,12 +456,227 @@ export class NearbyPage {
           weekly = [...weekly].sort((a, b) => this.compareByTime(a, b, dateISO));
         }
 
-        this.days.push({daysFromToday: i, dateDisplay, dateISO, beatdowns: [...oneTime, ...weekly]});
+        const date = this.addDays(today, i);
+        const short = date.toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
+        const weekday = date.toLocaleDateString(undefined, {weekday: 'short'});
+        const day: Day = {
+          daysFromToday: i,
+          dateDisplay,
+          sub: i <= 1 ? `${weekday}, ${short}` : (i < 7 ? short : ''),
+          dateISO,
+          beatdowns: [...oneTime, ...weekly],
+          rows: [],
+        };
+        day.rows = day.beatdowns.map(bd => this.buildRow(bd, day));
+        this.days.push(day);
       }
     }
 
     // if this was an ionic scroll event, complete it
-    if (ionicScrollEvent) ionicScrollEvent.target.complete();
+    if (ionicScrollEvent) {
+      ionicScrollEvent.target.complete();
+      this.refreshView();
+    }
+  }
+
+  /** Everything a card shows for a beatdown on one day */
+  private buildRow(bd: Beatdown, day: Day): Row {
+    const occ = occurrenceOn(bd, day.dateISO);
+    const label = startLabel(occ.timeString);
+    return {
+      key: `${bd.id}|${day.dateISO}`,
+      bd,
+      day,
+      occ,
+      time: timeParts(occ.timeString),
+      startLabel: label,
+      usualStart: occ.timeChanged ? startLabel(bd.timeString) : '',
+      type: typeLabel(bd.type),
+      tone: bd.date ? 'event' : typeTone(bd.type),
+      aria: `${bd.name}, ${day.dateDisplay} ${label}${occ.closed ? ', closed this day' : ''}`,
+    };
+  }
+
+  /**
+   * Re-derive what's on screen from `days`: the picked day's cards, the
+   * closest-workout banner, the selection and the map pins.
+   */
+  private refreshView() {
+    const days = this.days ?? [];
+    this.visibleDays = this.dayFilter ? days.filter(d => d.dateISO === this.dayFilter) : days;
+
+    const open = (rows: Row[]) => rows.find(row => !row.occ.closed);
+    // a search reaches the whole country, so "closest" no longer describes it
+    this.hero = this.filterText ? null : (days.map(d => open(d.rows)).find(Boolean) ?? null);
+
+    // cards are rebuilt on every search, so re-find the selected one by key
+    const rows = this.visibleDays.reduce((all, d) => all.concat(d.rows), [] as Row[]);
+    const previous = this.selected?.key;
+    this.selected = rows.find(row => row.key === previous) ?? open(rows) ?? null;
+
+    this.buildPins();
+  }
+
+  /**
+   * One pin per location, labeled with the soonest start time there. The
+   * selected card's location carries its name instead.
+   */
+  private buildPins() {
+    const byLocation = new Map<string, {pin: MapPin; miles: number}>();
+    this.rowByPin = new Map<string, Row>();
+    const center = this.selectedLocation;
+    const locationOf = (bd: Beatdown) => `${bd.lat},${bd.long}`;
+
+    for (const day of this.visibleDays) {
+      for (const row of day.rows) {
+        const location = locationOf(row.bd);
+        if (row.occ.closed || byLocation.has(location)) continue;
+        byLocation.set(location, {
+          pin: this.pinFor(row, false),
+          miles: center ? this.distance(row.bd.lat, row.bd.long, center.latitude, center.longitude) : 0,
+        });
+        this.rowByPin.set(row.key, row);
+      }
+    }
+
+    // the selected card takes over the pin at its location
+    this.selectedPinId = null;
+    if (this.selected && !this.selected.occ.closed) {
+      const entry = byLocation.get(locationOf(this.selected.bd));
+      if (entry) {
+        this.rowByPin.delete(entry.pin.id);
+        entry.pin = this.pinFor(this.selected, true);
+        this.rowByPin.set(this.selected.key, this.selected);
+        this.selectedPinId = this.selected.key;
+      }
+    }
+
+    // closest first: the map frames the first few and draws the rest around them
+    this.pins = Array.from(byLocation.values())
+        .sort((a, b) => a.miles - b.miles)
+        .slice(0, MAX_PINS)
+        .map(entry => entry.pin);
+  }
+
+  private pinFor(row: Row, selected: boolean): MapPin {
+    const time = pinTime(row.occ.timeString);
+    return {
+      id: row.key,
+      lat: row.bd.lat,
+      long: row.bd.long,
+      label: selected ? `${row.bd.name} · ${time}` : time,
+      title: `${row.bd.name}, ${row.day.dateDisplay} ${row.startLabel}`,
+      kind: row.bd.date ? 'event' : 'default',
+    };
+  }
+
+  /** "All", then the most common types nearby, then one-time events if any */
+  private buildTypeOptions(beatdowns: Beatdown[]): string[] {
+    const counts = new Map<string, number>();
+    for (const bd of beatdowns) {
+      const type = typeLabel(bd.type);
+      counts.set(type, (counts.get(type) ?? 0) + 1);
+    }
+    const common = Array.from(counts.entries())
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .slice(0, MAX_TYPE_CHIPS)
+        .map(([type]) => type);
+    // a single type nearby leaves nothing to choose between
+    const options = common.length > 1 ? [ALL_TYPES, ...common] : [ALL_TYPES];
+    if (beatdowns.some(bd => bd.date)) options.push(EVENTS_TYPE);
+    return options;
+  }
+
+  private matchesType(bd: Beatdown): boolean {
+    if (this.typeFilter === ALL_TYPES) return true;
+    if (this.typeFilter === EVENTS_TYPE) return !!bd.date;
+    return typeLabel(bd.type) === this.typeFilter;
+  }
+
+  /** A day pill: narrow the list and the map to that day (null: every day) */
+  pickDay(dateISO: string | null) {
+    this.dayFilter = dateISO;
+    this.refreshView();
+    // a day's pins sit elsewhere than the week's; frame them
+    setTimeout(() => this.map?.recenter());
+  }
+
+  pickType(type: string) {
+    this.typeFilter = type;
+    this.setNearbyBeatdowns();
+  }
+
+  /**
+   * A card: on a wide screen it selects the workout (the map follows); on a
+   * phone, where the map is only a preview, it opens the workout.
+   */
+  onCardClick(row: Row) {
+    if (window.matchMedia(WIDE_SCREEN).matches) {
+      this.select(row);
+    } else {
+      this.router.navigate(['/workout', row.bd.id]);
+    }
+  }
+
+  /** A pin on the map: select its workout and bring its card into view */
+  onPinSelect(pinId: string) {
+    const row = this.rowByPin.get(pinId);
+    if (!row) return;
+    this.select(row);
+    setTimeout(() => {
+      document.getElementById(`card-${row.key}`)?.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+    });
+  }
+
+  private select(row: Row) {
+    this.selected = row;
+    this.buildPins();
+  }
+
+  /** Phones: open the map full screen, or go back to the list */
+  setMapOpen(open: boolean) {
+    this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: {view: open ? 'map' : null},
+      queryParamsHandling: 'merge',
+    });
+  }
+
+  /** The banner's first line: "Closest beatdown tomorrow · Wed, Dec 2" */
+  get heroEyebrow(): string {
+    if (!this.hero) return '';
+    const {dateDisplay, sub, daysFromToday} = this.hero.day;
+    const when = daysFromToday <= 1 ? dateDisplay.toLowerCase() : (daysFromToday < 7 ? dateDisplay : `on ${dateDisplay}`);
+    // without a location to measure from, the list runs by start time
+    const lead = this.userLocation ? 'Closest' : 'First';
+    return `${lead} beatdown ${when}${sub ? ` · ${sub}` : ''}`;
+  }
+
+  /** The blue "you are here" dot: only where we actually know that */
+  get homePoint(): MapPoint | null {
+    const location = this.userLocation;
+    return location ? {lat: location.latitude, long: location.longitude} : null;
+  }
+
+  /** The search radius ring, drawn around the place being searched */
+  get ringCenter(): MapPoint | null {
+    const location = this.selectedLocation;
+    return location && !this.filterText ? {lat: location.latitude, long: location.longitude} : null;
+  }
+
+  /** The search box: wait for a pause in typing, then filter */
+  onSearchInput(event: Event) {
+    this.filterText = (event.target as HTMLInputElement).value;
+    clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.setNearbyBeatdowns(), SEARCH_DEBOUNCE_MS);
+  }
+
+  trackByDay(_index: number, day: Day): string {
+    return day.dateISO;
+  }
+
+  trackByRow(_index: number, row: Row): string {
+    return row.key;
   }
 
   /**
@@ -419,7 +723,8 @@ export class NearbyPage {
       const day = DAYS[(today.getDay() + offset) % 7];
       return day.charAt(0).toUpperCase() + day.slice(1);
     }
-    return this.addDays(today, offset).toDateString();
+    return this.addDays(today, offset)
+        .toLocaleDateString(undefined, {weekday: 'short', month: 'short', day: 'numeric'});
   }
 
   /**
@@ -677,6 +982,7 @@ export class NearbyPage {
   }
 
   clearSearch() {
+    clearTimeout(this.searchTimer);
     this.filterText = '';
     this.setNearbyBeatdowns();
   }
