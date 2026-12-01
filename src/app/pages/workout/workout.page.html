@@ -38,7 +38,7 @@
         <div class="panel featured next">
           <div class="next-when">
             <ng-container *ngIf="next; else noNext">
-              <span class="eyebrow accent">Next beatdown · {{ nextDayLabel }}</span>
+              <span class="eyebrow accent">{{ nextEyebrow }}</span>
               <span class="cond next-time">
                 {{ nextTime.start }}<span class="tail"> {{ nextTime.meridiem }}<ng-container *ngIf="nextTime.end"> – {{ nextTime.end }}</ng-container></span>
               </span>
@@ -50,7 +50,8 @@
             </ng-template>
           </div>
           <div class="facts">
-            <div>
+            <!-- the line above already names the day when the spot is shared -->
+            <div *ngIf="!sharesSpot || !next">
               <div class="eyebrow">{{ workout.date ? 'When' : 'Every' }}</div>
               <div class="fact">{{ whenLabel(workout) }}</div>
             </div>
@@ -63,6 +64,10 @@
               <div class="fact">{{ workout.hcCount }} PAX</div>
             </div>
           </div>
+          <a class="sooner" *ngIf="sooner as s" [routerLink]="['/workout', s.occ.bd.id]">
+            <span>Sooner at this spot: <strong>{{ s.dateLabel }}, {{ s.time }}</strong><ng-container *ngIf="s.occ.bd.name !== workout.name"> · {{ s.occ.bd.name }}</ng-container></span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+          </a>
           <div class="actions">
             <button type="button" class="btn" (click)="openDirections()">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z"/></svg>

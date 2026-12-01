@@ -70,6 +70,12 @@ export class WorkoutPage implements OnInit {
   next: Occurrence | null = null;
   nextTime: TimeParts | null = null;
   nextDayLabel = '';
+  /** The featured panel's first line: "Saturday beatdown · Dec 5" */
+  nextEyebrow = '';
+  /** Another day's workout at this spot that meets before this one next does */
+  sooner: UpcomingRow | null = null;
+  /** Other days' workouts meet at this same location */
+  sharesSpot = false;
   upcoming: UpcomingRow[] = [];
   week: WeekCell[] = [];
   nearby: NearbyRow[] = [];
@@ -224,6 +230,22 @@ export class WorkoutPage implements OnInit {
       time: startLabel(occ.timeString),
       other: occ.bd.id !== this.workout.id,
     }));
+
+    // This page is one day's workout. Where the spot hosts other days too,
+    // "next beatdown" would read as "nothing here until then", so name the
+    // day instead and point at anything that meets sooner.
+    const sharesSpot = !this.workout.date && this.relatedWorkouts.some(bd => !bd.date);
+    this.sharesSpot = sharesSpot;
+    if (!this.next) {
+      this.nextEyebrow = '';
+    } else if (sharesSpot) {
+      const short = relativeDayLabel(this.next.dateISO, now).replace(/^\w{3}, /, '');
+      this.nextEyebrow = `${whenLabel(this.workout)} beatdown · ${short}`;
+    } else {
+      this.nextEyebrow = `${this.workout.date ? 'One-time event' : 'Next beatdown'} · ${this.nextDayLabel}`;
+    }
+    this.sooner = this.next ?
+        this.upcoming.find(u => u.other && !u.occ.closed && u.occ.dateISO < this.next.dateISO) ?? null : null;
 
     // Monday first, the way a training week reads
     this.week = [1, 2, 3, 4, 5, 6, 0].map(index => {
