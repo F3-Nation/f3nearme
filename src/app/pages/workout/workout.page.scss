@@ -308,6 +308,11 @@
     font-weight: 600;
   }
 
+  .compact,
+  .compact-hc {
+    display: none;
+  }
+
   .what {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -577,6 +582,58 @@
     h2,
     .panel-head h2 {
       font-size: 24px;
+    }
+  }
+
+  // "Upcoming here" as the design's plain list: date, time · Q, HC
+  .panel.upcoming {
+    background: none;
+    border: none;
+    border-radius: 0;
+    padding: 0;
+
+    .panel-head {
+      margin-bottom: 4px;
+    }
+
+    .table-scroll {
+      overflow: visible;
+    }
+
+    .table {
+      min-width: 0;
+    }
+
+    .row {
+      display: flex;
+      gap: 12px;
+      padding: 12px 0;
+      font-size: 14px;
+
+      &.head,
+      > span {
+        display: none;
+      }
+
+      > .date {
+        display: block;
+        flex: none;
+        width: 84px;
+      }
+
+      > .compact {
+        display: block;
+        flex: 1;
+        min-width: 0;
+        color: var(--muted);
+      }
+
+      > .compact-hc {
+        display: block;
+        flex: none;
+        font-size: 13px;
+        color: var(--text-2);
+      }
     }
   }
 

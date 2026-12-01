@@ -111,7 +111,7 @@
           </div>
         </div>
 
-        <div class="panel" *ngIf="upcoming.length">
+        <div class="panel upcoming" *ngIf="upcoming.length">
           <div class="panel-head">
             <h2 class="cond">Upcoming here</h2>
             <span class="aside">Next 2 weeks</span>
@@ -121,6 +121,15 @@
               <div class="row head"><span>Date</span><span>Time</span><span>Workout</span><span>Q</span><span>HC</span></div>
               <a class="row" *ngFor="let u of upcoming" [routerLink]="u.other ? ['/workout', u.occ.bd.id] : null" [class.closed]="u.occ.closed" [class.linked]="u.other">
                 <span class="date">{{ u.dateLabel }}</span>
+                <!-- phones: time and who's leading on one line, as a list rather than a table -->
+                <span class="compact">
+                  <ng-container *ngIf="!u.occ.closed">{{ u.time }}</ng-container>
+                  <ng-container *ngIf="!u.occ.closed && u.occ.q"> · {{ u.occ.q }}</ng-container>
+                  <ng-container *ngIf="u.other && u.occ.bd.name !== workout.name"> · {{ u.occ.bd.name }}</ng-container>
+                  <span class="badge closed" *ngIf="u.occ.closed">Closed</span>
+                  <span class="badge flag" *ngIf="u.occ.timeChanged">Time change</span>
+                </span>
+                <span class="compact-hc"><ng-container *ngIf="u.occ.hc">{{ u.occ.hc }} HC</ng-container></span>
                 <span>
                   <ng-container *ngIf="!u.occ.closed">{{ u.time }}</ng-container>
                   <span class="badge closed" *ngIf="u.occ.closed">Closed</span>
