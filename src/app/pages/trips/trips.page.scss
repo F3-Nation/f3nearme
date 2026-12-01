@@ -213,7 +213,10 @@ aside {
 
   ion-toggle {
     flex: none;
-    padding: 0;
+    --background: var(--line-3);
+    --background-checked: var(--accent);
+    --handle-background: #fff;
+    --handle-background-checked: #fff;
   }
 }
 

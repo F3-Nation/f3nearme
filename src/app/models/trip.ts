@@ -23,7 +23,8 @@ export type TripForReminders = Pick<
     Trip, 'id'|'name'|'lat'|'long'|'startDate'|'endDate'|'radiusMiles'>;
 
 export const TRIP_RADIUS_OPTIONS = [10, 20, 30, 50, 100];
-export const DEFAULT_TRIP_RADIUS = 20;
+/** Close enough to get to before work from wherever you're staying */
+export const DEFAULT_TRIP_RADIUS = 10;
 /** The longest a single trip can run; keeps the per-day lists bounded */
 export const MAX_TRIP_DAYS = 60;
 export const MAX_TRIPS = 20;

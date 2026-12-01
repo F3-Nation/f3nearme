@@ -73,7 +73,10 @@
                 <h3 *ngSwitchDefault>Night-before reminders</h3>
               </ng-container>
               <ion-spinner name="crescent" *ngIf="pushState === 'busy'"></ion-spinner>
+              <!-- iOS style: its handle sits inside the track; the Material one
+                   overhangs it and gets clipped at the card's edge -->
               <ion-toggle
+                mode="ios"
                 *ngIf="pushState === 'on' || pushState === 'off' || pushState === 'denied'"
                 [checked]="pushState === 'on'"
                 [disabled]="pushState === 'denied'"

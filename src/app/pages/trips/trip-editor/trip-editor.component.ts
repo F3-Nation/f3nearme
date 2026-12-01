@@ -64,10 +64,6 @@ export class TripEditorComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit() {
-    // the nearby tab's miles setting is a good default for a new trip too
-    const savedMiles = Number(localStorage.getItem('miles'));
-    if (TRIP_RADIUS_OPTIONS.includes(savedMiles)) {this.radiusMiles = savedMiles;}
-
     if (this.trip) {
       this.place = {
         label: this.trip.name,
