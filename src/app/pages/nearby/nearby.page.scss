@@ -503,6 +503,41 @@ button.link {
   font-size: 24px;
 }
 
+// shown instead of results when the device won't say where it is
+.locate {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px 28px;
+
+  h2 {
+    margin: 0;
+    font-size: 34px;
+    line-height: 1.05;
+  }
+
+  p {
+    margin: 0;
+    color: var(--muted);
+    max-width: 56ch;
+  }
+
+  .locate-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 6px 0;
+  }
+
+  .locate-help a {
+    color: var(--accent-text);
+  }
+
+  .locate-estimate {
+    font-size: 14px;
+  }
+}
+
 .suggest {
   color: var(--muted);
 
