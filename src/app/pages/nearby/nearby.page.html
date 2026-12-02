@@ -290,6 +290,7 @@
           [selectedId]="selectedPinId"
           [home]="homePoint"
           [ringCenter]="ringCenter"
+          [homeKind]="selectedPlace || selectedCity ? 'place' : 'me'"
           [ringMiles]="unbounded ? null : limit"
           [fitKey]="mapFitKey"
           (pinSelect)="onPinSelect($event)"

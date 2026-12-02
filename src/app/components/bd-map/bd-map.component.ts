@@ -35,6 +35,11 @@ const HOUSE_ICON =
     '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">' +
     '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>';
 
+/** A small teardrop pin, its tip on the spot */
+const PLACE_ICON =
+    '<svg width="22" height="28" viewBox="0 0 22 28" aria-hidden="true">' +
+    '<path class="body" d="M11 26.5S2 17.6 2 10.5a9 9 0 0 1 18 0c0 7.1-9 16-9 16z"/><circle class="eye" cx="11" cy="10.5" r="3.2"/></svg>';
+
 /**
  * The map every screen shares: time-labeled pins, an optional "you are
  * here" (or "your stay") marker and a dashed search-radius ring. The parent
@@ -57,7 +62,8 @@ export class BdMapComponent implements AfterViewInit, OnChanges, OnDestroy {
   @Input() selectedId: string|null = null;
   /** The blue marker: where the user is, or where they're staying */
   @Input() home: MapPoint|null = null;
-  @Input() homeKind: 'me'|'stay' = 'me';
+  /** me: the device's own fix (a dot); place: a picked city or address (a small pin); stay: a trip's lodging */
+  @Input() homeKind: 'me'|'place'|'stay' = 'me';
   /** Center of the dashed search-radius ring (none drawn without a radius) */
   @Input() ringCenter: MapPoint|null = null;
   @Input() ringMiles: number|null = null;
@@ -190,12 +196,13 @@ export class BdMapComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.homeMarker?.remove();
     this.homeMarker = null;
     if (!isPoint(this.home)) {return;}
-    const stay = this.homeKind === 'stay';
+    const kind = this.homeKind;
+    const icon = kind === 'stay' ? HOUSE_ICON : (kind === 'place' ? PLACE_ICON : '');
     this.homeMarker = L.marker([this.home.lat, this.home.long], {
       icon: L.divIcon({
         className: 'bd-home-anchor',
         iconSize: [0, 0],
-        html: `<span class="bd-home${stay ? ' stay' : ''}">${stay ? HOUSE_ICON : ''}</span>`,
+        html: `<span class="bd-home${icon ? ' ' + kind : ''}">${icon}</span>`,
       }),
       interactive: false,
       keyboard: false,

@@ -518,6 +518,32 @@ a {
     justify-content: center;
     color: var(--blue-ink);
   }
+
+  // a place picked by hand: a small pin, not the "you are here" dot
+  &.place {
+    width: 22px;
+    height: 28px;
+    transform: translate(-50%, -96%);
+    border: none;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+
+    svg {
+      display: block;
+    }
+
+    .body {
+      fill: var(--blue);
+      stroke: var(--bg);
+      stroke-width: 2;
+    }
+
+    .eye {
+      fill: var(--bg);
+    }
+  }
 }
 
 .leaflet-bar {
