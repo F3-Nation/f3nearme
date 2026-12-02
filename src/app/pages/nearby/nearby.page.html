@@ -237,6 +237,8 @@
                   <span class="badge flag" *ngIf="row.bd.date">One-time event</span>
                   <span class="badge flag" *ngIf="row.occ.timeChanged">Time change</span>
                   <span class="badge closed" *ngIf="row.occ.closed">Closed this day</span>
+                  <!-- phones: beside the type, as on the map's card -->
+                  <span class="badge hc in-title" *ngIf="row.occ.hc">{{ row.occ.hc }} HC{{ row.occ.hc === 1 ? '' : 's' }}</span>
                 </div>
                 <span class="where-line">
                   <span [innerHtml]="row.bd.address | highlight:filterText"></span>

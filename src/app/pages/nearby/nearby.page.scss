@@ -522,6 +522,11 @@ button.link {
     margin-top: 2px;
   }
 
+  // phones only
+  .badge.in-title {
+    display: none;
+  }
+
   .dist {
     flex: none;
     text-align: right;
@@ -944,34 +949,82 @@ button.link {
     border-radius: 14px;
   }
 
+  // laid out like the map's card: the time and distance across the top, then
+  // everything else at full width, so nothing is cut short
   .cardmain {
-    gap: 14px;
-    padding: 14px;
-    align-items: center;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      "when dist"
+      "main main";
+    gap: 8px 12px;
+    padding: 16px;
+    align-items: baseline;
 
     .when {
-      width: 58px;
+      grid-area: when;
+      width: auto;
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0 6px;
     }
 
     .start {
-      font-size: 26px;
+      font-size: 28px;
     }
 
-    .tail {
-      font-size: 11px;
+    .tail,
+    .usual {
+      font-size: 13px;
+      margin-top: 0;
     }
 
+    .main {
+      grid-area: main;
+      gap: 8px;
+    }
+
+    .title {
+      gap: 6px;
+    }
+
+    // the name gets its own line; the badges sit under it
     .name {
-      font-size: 16px;
+      flex-basis: 100%;
+      font: 700 26px/1.1 var(--font-cond);
+      margin-bottom: 2px;
+    }
+
+    .badge.in-title {
+      display: inline-block;
+    }
+
+    .hc-line {
+      display: none;
     }
 
     .where-line,
     .region {
-      font-size: 13px;
+      font-size: 15px;
+      line-height: 1.4;
+      white-space: normal;
+      overflow: visible;
+    }
+
+    .where-line {
+      color: var(--text);
+    }
+
+    .notes {
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-line-clamp: 3;
     }
 
     .dist {
-      font-size: 20px;
+      grid-area: dist;
+      font-size: 22px;
 
       .unit {
         font-size: 13px;
