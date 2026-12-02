@@ -972,6 +972,14 @@ button.link {
 
   // the Map tab / "Full map": the map takes the whole page
   .map-open {
+    // the map is the page: nothing to scroll to (the list's "load more"
+    // strip used to slide up underneath it)
+    --overflow: hidden;
+
+    ion-infinite-scroll {
+      display: none;
+    }
+
     .find {
       height: 100%;
       padding: 0;

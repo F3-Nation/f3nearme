@@ -1,6 +1,6 @@
 import {Component, ElementRef, OnDestroy, OnInit, ViewChild} from '@angular/core';
 import {ActivatedRoute, Router} from '@angular/router';
-import {ActionSheetController, Platform} from '@ionic/angular';
+import {ActionSheetController, IonContent, Platform} from '@ionic/angular';
 import {Subscription} from 'rxjs';
 import {BdMapComponent, MapPin, MapPoint} from 'src/app/components/bd-map/bd-map.component';
 import {openDirections} from 'src/app/util/external-links';
@@ -181,6 +181,7 @@ const STATE_MAP = {
 })
 export class NearbyPage implements OnInit, OnDestroy {
   @ViewChild(BdMapComponent) map?: BdMapComponent;
+  @ViewChild(IonContent) content?: IonContent;
   @ViewChild('searchInput') searchInput?: ElementRef<HTMLInputElement>;
 
   allBDs: Beatdown[];
@@ -269,6 +270,8 @@ export class NearbyPage implements OnInit, OnDestroy {
       const open = params.get('view') === 'map';
       if (open !== this.mapOpen) {
         this.mapOpen = open;
+        // the full map doesn't scroll; don't carry the list's scroll position into it
+        if (open) void this.content?.scrollToTop(0);
         // the map just changed size; frame it for the new shape
         setTimeout(() => this.map?.recenter(), 60);
       }
