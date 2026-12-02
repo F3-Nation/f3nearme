@@ -8,10 +8,18 @@ const FIRST_CHECK_MS = 10 * 1000;
 /** How often to poll for a new deployment while the app stays open. */
 const CHECK_INTERVAL_MS = 30 * 60 * 1000;
 
+/** The service worker's list of the deployed version's files, fetched past the worker itself */
+const MANIFEST_URL = '/ngsw.json?ngsw-bypass=true';
+
 /**
- * Watches the Angular service worker for newly deployed versions and exposes
- * whether one is ready so the app can offer a one-tap reload. Without this an
- * installed PWA only picks up new code on the second launch after a deploy.
+ * Keeps the app on the newest deployment.
+ *
+ * Opening the site always loads the newest version: page loads go to the
+ * network first (ngsw-config's navigationRequestStrategy), with the cached
+ * copy only as the offline fallback. So the only time there is something to
+ * offer is when a deploy lands while the app is already open, as an installed
+ * PWA left in the background is; then this exposes that a version is ready
+ * so the app can offer a one-tap reload.
  */
 @Injectable({providedIn: 'root'})
 export class AppUpdateService {
@@ -34,7 +42,7 @@ export class AppUpdateService {
     this.updates.versionUpdates
         .pipe(filter(
             (e): e is VersionReadyEvent => e.type === 'VERSION_READY'))
-        .subscribe(() => this.zone.run(() => this.updateReady$.next(true)));
+        .subscribe(() => void this.onVersionReady());
 
     // A broken/partial cache state is rare but unrecoverable without a reload.
     this.updates.unrecoverable.subscribe(() => document.location.reload());
@@ -53,6 +61,33 @@ export class AppUpdateService {
         }
       });
     });
+  }
+
+  /**
+   * The worker has finished downloading a version. If this page was loaded
+   * after that deploy it is already running it (the worker was just behind),
+   * so there's nothing to offer: quietly point the worker at it too.
+   */
+  private async onVersionReady() {
+    if (await this.runningDeployedVersion()) {
+      await this.updates.activateUpdate().catch(() => false);
+      return;
+    }
+    this.zone.run(() => this.updateReady$.next(true));
+  }
+
+  /** Whether the scripts this page loaded are the ones currently deployed */
+  private async runningDeployedVersion(): Promise<boolean> {
+    try {
+      const response = await fetch(MANIFEST_URL, {cache: 'no-store'});
+      const deployed = Object.keys((await response.json()).hashTable ?? {});
+      const loaded = Array.from(document.scripts)
+          .map(script => script.src && new URL(script.src).pathname)
+          .filter(path => /^\/main\.[^/]*js$/.test(path));
+      return loaded.length > 0 && loaded.every(path => deployed.includes(path));
+    } catch {
+      return false;
+    }
   }
 
   /** Activates the already-downloaded version by reloading the page. */
