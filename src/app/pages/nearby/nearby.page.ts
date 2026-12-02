@@ -1,6 +1,6 @@
 import {Component, ElementRef, OnDestroy, OnInit, ViewChild} from '@angular/core';
 import {ActivatedRoute, Router} from '@angular/router';
-import {ActionSheetController, IonContent, Platform} from '@ionic/angular';
+import {ActionSheetController, IonContent, Platform, ToastController} from '@ionic/angular';
 import {Subscription} from 'rxjs';
 import {BdMapComponent, MapPin, MapPoint} from 'src/app/components/bd-map/bd-map.component';
 import {openDirections} from 'src/app/util/external-links';
@@ -265,6 +265,8 @@ export class NearbyPage implements OnInit, OnDestroy {
   locating = false;
   /** ...and the browser said no again */
   locationRetryFailed = false;
+  /** "Use my device location" was picked: if it fails, say so rather than quietly going back */
+  private askedForDeviceLocation = false;
   locationHelpLink = this.getLocationHelpLink();
 
   cities: RegionCity[] = [];
@@ -278,6 +280,7 @@ export class NearbyPage implements OnInit, OnDestroy {
       private readonly router: Router,
       private readonly geocoding: GeocodingService,
       private readonly savedLocation: SavedLocationService,
+      private readonly toastCtrl: ToastController,
   ) {}
 
   ngOnInit() {
@@ -383,6 +386,7 @@ export class NearbyPage implements OnInit, OnDestroy {
     this.locating = false;
     this.locationRetryFailed = false;
     this.deviceLocationOff = false;
+    this.askedForDeviceLocation = false;
     // a place picked while the browser was still thinking stays picked
     if (!this.explicitScope) this.selectedLocation = {latitude, longitude};
     this.locationFailure = false;
@@ -411,6 +415,8 @@ export class NearbyPage implements OnInit, OnDestroy {
     this.locationRetryFailed = this.locating;
     this.locating = false;
     this.deviceLocationOff = true;
+    const asked = this.askedForDeviceLocation;
+    this.askedForDeviceLocation = false;
     // a place picked while the browser was still thinking stays picked, and
     // now that we know the device won't say where it is, is remembered
     if (this.explicitScope) {
@@ -422,6 +428,9 @@ export class NearbyPage implements OnInit, OnDestroy {
       if (!this.restoreSavedScope()) {
         this.days = [];
         this.refreshView();
+      } else if (asked) {
+        // they asked for the device's location and got the old place back: say why
+        void this.explainNoDeviceLocation();
       }
     }
   }
@@ -1133,6 +1142,10 @@ export class NearbyPage implements OnInit, OnDestroy {
   private useMyLocation() {
     const known = this.userLocation;
     this.selectedLocation = known ? {...known} : null;
+    // asked for outright: a refusal gets an answer (the prompt's, or a toast)
+    this.askedForDeviceLocation = true;
+    this.locating = true;
+    this.locationRetryFailed = false;
     this.setMyLocation();
   }
 
@@ -1398,6 +1411,20 @@ export class NearbyPage implements OnInit, OnDestroy {
     if (!this.deviceLocationOff) return;
     const picked = this.selectedPlace ?? (this.selectedCity && {label: this.selectedCity.city, lat: this.selectedCity.lat, long: this.selectedCity.long});
     if (picked) this.savedLocation.save(picked);
+  }
+
+  /** The device wouldn't say where it is, so the place picked before is back */
+  private async explainNoDeviceLocation() {
+    const toast = await this.toastCtrl.create({
+      message: `Your device isn’t sharing its location with this site, so this is still ${this.whereLabel}.`,
+      duration: 8000,
+      position: 'top',
+      buttons: [
+        {text: 'How to fix', handler: () => { window.open(this.locationHelpLink, '_blank', 'noopener'); }},
+        {text: 'OK', role: 'cancel'},
+      ],
+    });
+    await toast.present();
   }
 
   /** Put back the place picked last time; false if there wasn't one */

@@ -35,6 +35,10 @@ const HOUSE_ICON =
     '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">' +
     '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>';
 
+const PIN_ICON =
+    '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">' +
+    '<path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>';
+
 /**
  * The map every screen shares: time-labeled pins, an optional "you are
  * here" (or "your stay") marker and a dashed search-radius ring. The parent
@@ -57,7 +61,8 @@ export class BdMapComponent implements AfterViewInit, OnChanges, OnDestroy {
   @Input() selectedId: string|null = null;
   /** The blue marker: where the user is, or where they're staying */
   @Input() home: MapPoint|null = null;
-  @Input() homeKind: 'me'|'stay' = 'me';
+  /** me: the device's own fix (a dot); place: a picked city or address; stay: a trip's lodging */
+  @Input() homeKind: 'me'|'place'|'stay' = 'me';
   /** Center of the dashed search-radius ring (none drawn without a radius) */
   @Input() ringCenter: MapPoint|null = null;
   @Input() ringMiles: number|null = null;
@@ -190,12 +195,12 @@ export class BdMapComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.homeMarker?.remove();
     this.homeMarker = null;
     if (!isPoint(this.home)) {return;}
-    const stay = this.homeKind === 'stay';
+    const icon = {me: '', place: PIN_ICON, stay: HOUSE_ICON}[this.homeKind] ?? '';
     this.homeMarker = L.marker([this.home.lat, this.home.long], {
       icon: L.divIcon({
         className: 'bd-home-anchor',
         iconSize: [0, 0],
-        html: `<span class="bd-home${stay ? ' stay' : ''}">${stay ? HOUSE_ICON : ''}</span>`,
+        html: `<span class="bd-home${icon ? ' stay' : ''}">${icon}</span>`,
       }),
       interactive: false,
       keyboard: false,
