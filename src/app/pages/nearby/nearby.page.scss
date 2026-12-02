@@ -503,6 +503,37 @@ button.link {
   font-size: 24px;
 }
 
+// shown instead of results when the device won't say where it is
+.locate {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px 28px;
+
+  h2 {
+    margin: 0;
+    font-size: 34px;
+    line-height: 1.05;
+  }
+
+  p {
+    margin: 0;
+    color: var(--muted);
+    max-width: 56ch;
+  }
+
+  .locate-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 6px 0;
+  }
+
+  .locate-help a {
+    color: var(--accent-text);
+  }
+}
+
 .suggest {
   color: var(--muted);
 
@@ -653,33 +684,29 @@ button.link {
 // ---------------------------------------------------------------------------
 
 @media (max-width: 899px) {
+  // the search box and the distance share one row
   .search {
-    order: 3;
-    flex-basis: 100%;
+    flex: 1 1 0;
     height: 48px;
     border-radius: 14px;
   }
 
-  .pill.where {
-    border: none;
-    background: transparent;
-    padding: 0;
-    height: 44px;
-    font-size: 16px;
-    font-weight: 600;
-    color: var(--text);
-    min-width: 0;
-    flex: 0 1 auto;
+  // ...but what the box offers gets the full width of the screen
+  .options {
+    right: auto;
+    width: calc(100vw - 36px);
   }
 
   .pill.radius {
-    height: 40px;
-    border-radius: 999px;
+    flex: none;
+    height: 48px;
+    border-radius: 14px;
     padding: 0 14px;
   }
 
-  .where-label {
-    max-width: 46vw;
+  // "30 mi" is enough beside the box
+  .within-word {
+    display: none;
   }
 
   .find {
@@ -894,6 +921,12 @@ button.link {
     .filters,
     .list {
       display: none;
+    }
+
+    // nothing to map until we know where: the prompt has the page
+    .locate,
+    .finding {
+      margin: 18px;
     }
 
     .map {

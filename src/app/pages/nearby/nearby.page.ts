@@ -76,19 +76,6 @@ interface Coords {
   longitude: number;
 }
 
-interface IPLocation {
-  ip: string;
-  city: string;
-  region: string;
-  country_name: string;
-  country_code: string;
-  postal: string;
-  latitude: number;
-  longitude: number;
-  timezone: string;
-  org: string;
-}
-
 interface RegionCity {
   city: string;
   regions: string[];
@@ -145,6 +132,8 @@ const PLACE_MAX_MILES_FROM_A_WORKOUT = 50;
 /** Ask for more than we show: many answers are far from any workout */
 const PLACE_LOOKUP_LIMIT = 12;
 const CITY_AND_STATE = /^[A-Za-z][A-Za-z .'-]+, [A-Z]{2}$/;
+/** localStorage: the region or place picked last, for when location is off */
+const SCOPE_KEY = 'f3nearme.findScope';
 const ZIP_CODE = /^\d{5}$/;
 
 /** Lowercase, punctuation to spaces: "Charleston, SC" and "charleston sc" compare equal */
@@ -196,7 +185,6 @@ export class NearbyPage implements OnInit, OnDestroy {
   nearbyMap = new Map<string, Beatdown[]>;
   /** Where the next loadOneWeek starts, in days from today (null: from the top) */
   private nextDayOffset: number | null = null;
-  ipLocation: IPLocation | null = null;
 
   days: Day[];
   limit = this.loadLimit();
@@ -248,6 +236,10 @@ export class NearbyPage implements OnInit, OnDestroy {
   myLocation: Coords | null = null;
   selectedLocation: Coords | null = null;
   locationFailure = false;
+  /** The prompt's "Use my device location" button is waiting on the browser */
+  locating = false;
+  /** ...and the browser said no again */
+  locationRetryFailed = false;
   locationHelpLink = this.getLocationHelpLink();
 
   cities: RegionCity[] = [];
@@ -350,38 +342,13 @@ export class NearbyPage implements OnInit, OnDestroy {
   }
 
   /**
-   * Fetch IP-based location as a fallback
-   */
-  private async fetchIPLocation() {
-    try {
-      const response = await fetch('https://ipapi.co/json/');
-      const ipLocation = await response.json();
-      // a rate-limited lookup answers with an error body and no coordinates
-      if (!Number.isFinite(ipLocation?.latitude) || !Number.isFinite(ipLocation?.longitude)) {
-        return;
-      }
-      this.ipLocation = ipLocation;
-      
-      // Only set location if we don't have one yet
-      if (!this.selectedLocation) {
-        this.selectedLocation = {
-          latitude: this.ipLocation.latitude,
-          longitude: this.ipLocation.longitude
-        };
-        this.extractCities();
-        this.setNearbyBeatdowns();
-      }
-    } catch (error) {
-      console.error('Error getting IP location:', error);
-    }
-  }
-
-  /**
    * Handle successfully getting the user's location
    */
   onGeolocationSuccess(position: GeolocationPosition) {
     const {latitude, longitude} = position.coords;
     this.myLocation = {latitude, longitude};
+    this.locating = false;
+    this.locationRetryFailed = false;
     // a place picked while the browser was still thinking stays picked
     if (!this.explicitScope) this.selectedLocation = {latitude, longitude};
     this.locationFailure = false;
@@ -406,12 +373,19 @@ export class NearbyPage implements OnInit, OnDestroy {
       }
     }
     this.myLocation = null;
+    // asked for by the button on the prompt, and still no luck
+    this.locationRetryFailed = this.locating;
+    this.locating = false;
     // a place picked while the browser was still thinking stays picked
     if (!this.explicitScope) {
       this.locationFailure = true;
       this.selectedLocation = null;
+      // rather than guess, ask where to look, unless they told us last time
+      if (!this.restoreSavedScope()) {
+        this.days = [];
+        this.refreshView();
+      }
     }
-    this.fetchIPLocation();
   }
 
   /**
@@ -754,12 +728,11 @@ export class NearbyPage implements OnInit, OnDestroy {
     return this.unbounded || !!this.selectedPlace || !!this.selectedCity;
   }
 
-  /** Where distances are measured from: the searched address, else you */
+  /** Where distances are measured from: the place you picked, else the device's location */
   get origin(): Coords | null {
-    if (this.selectedPlace) {
-      return {latitude: this.selectedPlace.lat, longitude: this.selectedPlace.long};
-    }
-    return this.userLocation;
+    // a city, address or ZIP you picked is where you are, as far as distances go
+    const picked = this.selectedPlace ?? this.selectedCity;
+    return picked ? {latitude: picked.lat, longitude: picked.long} : this.userLocation;
   }
 
   // -------------------------------------------------------------------------
@@ -775,7 +748,7 @@ export class NearbyPage implements OnInit, OnDestroy {
   }
 
   get searchPlaceholder(): string {
-    return this.selectedLocation ? 'Search a region, workout, city or ZIP…' : 'Enter a city, ZIP or region…';
+    return this.selectedLocation ? 'City, ZIP, region or workout…' : 'Enter a city or ZIP…';
   }
 
   get activeOptionId(): string | null {
@@ -889,6 +862,9 @@ export class NearbyPage implements OnInit, OnDestroy {
         break;
     }
     if (choice.kind !== 'me') this.locationFailure = false;
+    this.saveScope();
+    // "here" may have moved: re-measure how far the cities and regions are
+    this.extractCities();
     this.searchInput?.nativeElement.blur();
     this.closeSearch();
     if (!this.selectedLocation) {
@@ -913,7 +889,7 @@ export class NearbyPage implements OnInit, OnDestroy {
     if (text.length < 2) {
       result.push({kind: 'me', title: 'Use my location', sub: this.myLocation ? '' : 'Asks your browser where you are'});
       // without knowing where you are there's no "closest" to offer
-      const nearest = this.userLocation ? cities.slice(0, MAX_NEARBY_CITY_SUGGESTIONS) : [];
+      const nearest = this.origin ? cities.slice(0, MAX_NEARBY_CITY_SUGGESTIONS) : [];
       for (const city of nearest) {
         result.push({kind: 'city', title: city.city, sub: join(miles(city.distance), city.regions.join(', ')), city});
       }
@@ -927,7 +903,10 @@ export class NearbyPage implements OnInit, OnDestroy {
             region,
           }));
 
+      // a city of that name first, then cities whose region has it
+      const byName = (city: RegionCity) => matches(normalize(city.city)) ? 0 : 1;
       cities.filter(city => matches(this.cityKey(city)))
+          .sort((a, b) => byName(a) - byName(b))
           .slice(0, MAX_CITY_SUGGESTIONS)
           .forEach(city => result.push({
             kind: 'city', title: city.city, sub: join(miles(city.distance), city.regions.join(', ')), city,
@@ -1021,12 +1000,11 @@ export class NearbyPage implements OnInit, OnDestroy {
         bd => this.distance(bd.lat, bd.long, place.lat, place.long) < PLACE_MAX_MILES_FROM_A_WORKOUT);
   }
 
-  /** Back to "near me": wherever the browser (or failing that, the IP lookup) puts you */
+  /** Back to "near me": wherever the browser puts you */
   private useMyLocation() {
     const known = this.userLocation;
     this.selectedLocation = known ? {...known} : null;
-    // If we already know location access is denied, don't ask again
-    if (!this.locationFailure) this.setMyLocation();
+    this.setMyLocation();
   }
 
   trackByDay(_index: number, day: Day): string {
@@ -1200,7 +1178,8 @@ export class NearbyPage implements OnInit, OnDestroy {
     if (!this.allBDs) return;
 
     const cityMap = new Map<string, RegionCity>();
-    const userLoc = this.userLocation;
+    // distances to cities and regions run from wherever "here" currently is
+    const userLoc = this.origin;
     
     this.allBDs.forEach(bd => {
       const city = this.extractCity(bd.address);
@@ -1265,20 +1244,59 @@ export class NearbyPage implements OnInit, OnDestroy {
     this.pick({kind: 'city', title: city.city, sub: '', city});
   }
 
-  /**
-   * Get the user's current location, preferring myLocation and falling back to ipLocation
-   */
+  /** Where the device says you are */
   get userLocation(): Coords | null {
-    if (this.myLocation) {
-      return this.myLocation;
+    return this.myLocation;
+  }
+
+  // -------------------------------------------------------------------------
+  // No device location: ask where to look instead of guessing
+  // -------------------------------------------------------------------------
+
+  /** The prompt's button: ask the browser again (the permission may have changed) */
+  retryMyLocation() {
+    this.locating = true;
+    this.locationRetryFailed = false;
+    this.setMyLocation();
+  }
+
+  /** Remember a picked region or place on this device, for visits where location is off */
+  private saveScope() {
+    try {
+      if (this.regionFilter && this.selectedLocation) {
+        const {latitude: lat, longitude: long} = this.selectedLocation;
+        localStorage.setItem(SCOPE_KEY, JSON.stringify({region: this.regionFilter, lat, long}));
+      } else if (this.selectedPlace || this.selectedCity) {
+        const place = this.selectedPlace ?? {label: this.selectedCity.city, lat: this.selectedCity.lat, long: this.selectedCity.long};
+        localStorage.setItem(SCOPE_KEY, JSON.stringify({label: place.label, lat: place.lat, long: place.long}));
+      } else if (!this.filterText) {
+        localStorage.removeItem(SCOPE_KEY);
+      }
+    } catch {
+      // private browsing: just don't remember
     }
-    if (this.ipLocation) {
-      return {
-        latitude: this.ipLocation.latitude,
-        longitude: this.ipLocation.longitude
-      };
+  }
+
+  /** Put back the place picked last time; false if there wasn't one */
+  private restoreSavedScope(): boolean {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SCOPE_KEY) ?? 'null');
+      if (!saved || !Number.isFinite(saved.lat) || !Number.isFinite(saved.long)) return false;
+      if (typeof saved.region === 'string') {
+        this.regionFilter = saved.region;
+      } else if (typeof saved.label === 'string') {
+        this.selectedPlace = {label: saved.label, placeName: saved.label, lat: saved.lat, long: saved.long};
+      } else {
+        return false;
+      }
+      this.selectedLocation = {latitude: saved.lat, longitude: saved.long};
+      this.locationFailure = false;
+      this.extractCities();
+      this.setNearbyBeatdowns();
+      return true;
+    } catch {
+      return false;
     }
-    return null;
   }
 
   /** The x in the search box: drop the search and go back to "near me" */
@@ -1286,24 +1304,8 @@ export class NearbyPage implements OnInit, OnDestroy {
     this.pick({kind: 'me', title: '', sub: ''});
   }
 
-  /**
-   * Get a friendly message about the approximate location
-   */
+  /** Above the closest cities, when nothing is within range of you */
   get approximateLocationMessage(): string {
-    if (!this.userLocation) return '';
-
-    // if we have the user's location, just point them to nearby cities
-    if (this.myLocation) {
-      return `Here are some of the closest cities where you can find F3 workouts:`;
-    }
-    
-    // if we don't have the user's location, use the IP location and tell them how we know
-    let location = this.ipLocation.city;
-    if (this.ipLocation.region && this.ipLocation.region !== location) {
-      location = `${location}, ${this.ipLocation.region}`;
-    } else if (this.ipLocation.country_name && this.ipLocation.country_name !== location) {
-      location = `${location}, ${this.ipLocation.country_name}`;
-    }
-    return `Based on your IP address, you appear to be near ${location}. Here are some of the closest cities where you can find F3 workouts:`;
+    return this.origin ? 'Here are some of the closest cities where you can find F3 workouts:' : '';
   }
 }

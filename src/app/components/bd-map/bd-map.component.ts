@@ -251,7 +251,7 @@ export class BdMapComponent implements AfterViewInit, OnChanges, OnDestroy {
   }
 }
 
-/** A location fix can come back empty (a blocked IP lookup, say); never hand Leaflet one */
+/** A location fix can come back empty; never hand Leaflet one */
 const isPoint = (point: MapPoint|null|undefined): point is MapPoint =>
     !!point && Number.isFinite(point.lat) && Number.isFinite(point.long);
 
