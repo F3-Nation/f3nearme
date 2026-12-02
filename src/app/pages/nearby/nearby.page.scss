@@ -684,33 +684,29 @@ button.link {
 // ---------------------------------------------------------------------------
 
 @media (max-width: 899px) {
+  // the search box and the distance share one row
   .search {
-    order: 3;
-    flex-basis: 100%;
+    flex: 1 1 0;
     height: 48px;
     border-radius: 14px;
   }
 
-  .pill.where {
-    border: none;
-    background: transparent;
-    padding: 0;
-    height: 44px;
-    font-size: 16px;
-    font-weight: 600;
-    color: var(--text);
-    min-width: 0;
-    flex: 0 1 auto;
+  // ...but what the box offers gets the full width of the screen
+  .options {
+    right: auto;
+    width: calc(100vw - 36px);
   }
 
   .pill.radius {
-    height: 40px;
-    border-radius: 999px;
+    flex: none;
+    height: 48px;
+    border-radius: 14px;
     padding: 0 14px;
   }
 
-  .where-label {
-    max-width: 46vw;
+  // "30 mi" is enough beside the box
+  .within-word {
+    display: none;
   }
 
   .find {

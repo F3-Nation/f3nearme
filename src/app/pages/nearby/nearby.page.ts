@@ -748,7 +748,7 @@ export class NearbyPage implements OnInit, OnDestroy {
   }
 
   get searchPlaceholder(): string {
-    return this.selectedLocation ? 'Search a region, workout, city or ZIP…' : 'Enter a city, ZIP or region…';
+    return this.selectedLocation ? 'City, ZIP, region or workout…' : 'Enter a city or ZIP…';
   }
 
   get activeOptionId(): string | null {
