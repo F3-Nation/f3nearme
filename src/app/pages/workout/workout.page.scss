@@ -299,17 +299,15 @@
   }
 }
 
-.table-scroll {
-  overflow-x: auto;
-}
-
-.table {
-  min-width: 560px;
+// the table needs room for five columns; in a narrower panel (a phone, or
+// the column beside the map on a mid-sized screen) it becomes a plain list
+.panel.upcoming {
+  container-type: inline-size;
 }
 
 .row {
   display: grid;
-  grid-template-columns: 120px 150px minmax(0, 1fr) 120px 80px;
+  grid-template-columns: 110px 120px minmax(0, 1fr) 110px 70px;
   align-items: center;
   gap: 16px;
   padding: 14px 0;
@@ -387,6 +385,42 @@
 
   &:hover strong {
     color: var(--accent-text);
+  }
+}
+
+// "Upcoming here" as a plain list: date, time · Q, HC.
+// Angular 14 doesn't scope selectors inside @container to this component, so
+// these are spelled out in full to outrank the scoped rules above.
+@container (max-width: 620px) {
+  .panel.upcoming .table .row {
+    display: flex;
+    gap: 12px;
+    padding: 12px 0;
+
+    &.head,
+    > span {
+      display: none;
+    }
+
+    > .date {
+      display: block;
+      flex: none;
+      width: 104px;
+    }
+
+    > .compact {
+      display: block;
+      flex: 1;
+      min-width: 0;
+      color: var(--muted);
+    }
+
+    > .compact-hc {
+      display: block;
+      flex: none;
+      font-size: 13px;
+      color: var(--text-2);
+    }
   }
 }
 
@@ -511,6 +545,22 @@
     gap: 0;
   }
 
+  // one column: the panels of both columns in a single run, so the nearby
+  // alternatives can still come last
+  .columns {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+
+    .col {
+      display: contents;
+    }
+
+    .panel.nearby {
+      order: 1;
+    }
+  }
+
   .map {
     order: -1;
     flex: none;
@@ -619,43 +669,11 @@
       margin-bottom: 4px;
     }
 
-    .table-scroll {
-      overflow: visible;
-    }
-
-    .table {
-      min-width: 0;
-    }
-
-    .row {
-      display: flex;
-      gap: 12px;
-      padding: 12px 0;
+    .table .row {
       font-size: 14px;
 
-      &.head,
-      > span {
-        display: none;
-      }
-
       > .date {
-        display: block;
-        flex: none;
         width: 84px;
-      }
-
-      > .compact {
-        display: block;
-        flex: 1;
-        min-width: 0;
-        color: var(--muted);
-      }
-
-      > .compact-hc {
-        display: block;
-        flex: none;
-        font-size: 13px;
-        color: var(--text-2);
       }
     }
   }

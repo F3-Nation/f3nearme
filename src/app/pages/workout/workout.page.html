@@ -121,8 +121,7 @@
             <h2 class="cond">Upcoming here</h2>
             <span class="aside">Next 2 weeks</span>
           </div>
-          <div class="table-scroll">
-            <div class="table">
+          <div class="table">
               <div class="row head"><span>Date</span><span>Time</span><span>Workout</span><span>Q</span><span>HC</span></div>
               <a class="row" *ngFor="let u of upcoming" [routerLink]="u.other ? ['/workout', u.occ.bd.id] : null" [class.closed]="u.occ.closed" [class.linked]="u.other">
                 <span class="date">{{ u.dateLabel }}</span>
@@ -144,17 +143,25 @@
                 <span>{{ u.occ.q || '—' }}</span>
                 <span><span class="badge hc" *ngIf="u.occ.hc">{{ u.occ.hc }} HC{{ u.occ.hc === 1 ? '' : 's' }}</span><ng-container *ngIf="!u.occ.hc">—</ng-container></span>
               </a>
-            </div>
           </div>
           <p class="fine">Qs show where the region has posted its line-up; HC counts only for each workout's next meeting.</p>
         </div>
 
         <!-- Related Workouts -->
-        <div class="panel" *ngIf="relatedWorkouts.length > 0">
+        <!-- only what "Upcoming here" doesn't already list (and link to) -->
+        <div class="panel" *ngIf="moreHere.length > 0">
           <h2 class="cond">More at this location</h2>
-          <a class="line" *ngFor="let related of relatedWorkouts" [routerLink]="['/workout', related.id]">
+          <a class="line" *ngFor="let related of moreHere" [routerLink]="['/workout', related.id]">
             <span><strong>{{ related.name }}</strong><span class="muted" *ngIf="related.type"> · {{ related.type }}</span></span>
             <span class="cond line-end">{{ whenLabel(related) }} · {{ related.timeString }}</span>
+          </a>
+        </div>
+
+        <div class="panel nearby" *ngIf="nearby.length">
+          <h2 class="cond">Same morning, nearby</h2>
+          <a class="line" *ngFor="let n of nearby" [routerLink]="['/workout', n.bd.id]">
+            <span><strong>{{ n.bd.name }}</strong><span class="muted"> · {{ n.type }}<ng-container *ngIf="n.hc"> · {{ n.hc }} HC</ng-container></span></span>
+            <span class="cond line-end">{{ n.time }} · {{ n.miles | number:'1.1-1' }} mi</span>
           </a>
         </div>
       </div>
@@ -185,14 +192,6 @@
             <ng-container *ngIf="workout.notes"><dt>Notes</dt><dd [innerHTML]="workout.notes | linkify"></dd></ng-container>
             <ng-container *ngIf="workout.website"><dt>Website</dt><dd><a [href]="workout.website" target="_blank" rel="noopener">Visit region website</a></dd></ng-container>
           </dl>
-        </div>
-
-        <div class="panel" *ngIf="nearby.length">
-          <h2 class="cond">Same morning, nearby</h2>
-          <a class="line" *ngFor="let n of nearby" [routerLink]="['/workout', n.bd.id]">
-            <span><strong>{{ n.bd.name }}</strong><span class="muted"> · {{ n.type }}<ng-container *ngIf="n.hc"> · {{ n.hc }} HC</ng-container></span></span>
-            <span class="cond line-end">{{ n.time }} · {{ n.miles | number:'1.1-1' }} mi</span>
-          </a>
         </div>
       </div>
     </section>

@@ -54,6 +54,8 @@ const UPCOMING_DAYS = 14;
 export class WorkoutPage implements OnInit {
   workout: Beatdown;
   relatedWorkouts: Beatdown[] = [];
+  /** The related workouts that don't meet in the next two weeks, so "Upcoming here" can't show them */
+  moreHere: Beatdown[] = [];
   directionsUrl: string;
   loading = true;
   error = false;
@@ -223,6 +225,9 @@ export class WorkoutPage implements OnInit {
     this.next = occurrences.find(o => o.bd.id === this.workout.id && !o.closed) ?? null;
     this.nextTime = this.next ? timeParts(this.next.timeString) : null;
     this.nextDayLabel = this.next ? this.getNextLabel(this.next.dateISO) : '';
+
+    const listed = new Set(occurrences.map(occ => occ.bd.id));
+    this.moreHere = this.relatedWorkouts.filter(bd => !listed.has(bd.id));
 
     this.upcoming = occurrences.map(occ => ({
       occ,
