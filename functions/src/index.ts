@@ -120,7 +120,7 @@ interface Beatdown {
   // Who has the Q on dates after the next one, keyed by date (all.json
   // only): from the F3 calendar, or the Q line-up for the Boise area
   upcomingQs?: Record<string, string>;
-  // Closed / different-time occurrences, keyed by date (all.json only)
+  // Closed / different-time / different-place occurrences, keyed by date (all.json only)
   exceptions?: Record<string, InstanceException>;
   lastUpdated?: admin.firestore.FieldValue | admin.firestore.Timestamp | Date;
   deleted?: boolean;
@@ -1334,8 +1334,16 @@ async function getQHcEnrichment(refresh: boolean): Promise<Record<string, QHcInf
 // Regions can close a single occurrence of a series or move it to another
 // time without touching the series itself. upcoming-instances returns the
 // next 30 days of those exceptions in a single call, so every cache
-// regeneration fetches it fresh. Only `closed` and `different-time` are
-// surfaced; `miscellaneous` has no visible change.
+// regeneration fetches it fresh. `closed` and `different-time` are surfaced
+// as the API flags them; `miscellaneous` has no visible change.
+//
+// Each instance also carries its own location. When that isn't where the
+// series normally meets (a pre-blast moved that morning somewhere else), the
+// date is flagged `different-place` with the address and coordinates for the
+// day. The API has no flag for this, so it is worked out by comparison.
+//
+// The feed has no reason for a closure: `description` is the workout's own
+// blurb where it is set at all, so there is nothing to publish for "why".
 //
 // The same feed carries the one-time events (convergences, CSAUPs, 2nd F
 // gatherings...) that aren't part of any series: instances with no seriesId.
@@ -1343,8 +1351,35 @@ async function getQHcEnrichment(refresh: boolean): Promise<Record<string, QHcInf
 // ---------------------------------------------------------------------------
 
 interface InstanceException {
-  status: 'closed' | 'different-time';
+  status: 'closed' | 'different-time' | 'different-place';
   timeString?: string; // the overridden time, different-time only
+  // Where it meets on this date, when that isn't the usual spot
+  // (different-place, or a different-time that also moved)
+  address?: string;
+  lat?: number;
+  long?: number;
+}
+
+/** Further apart than this, and under another address, counts as a move */
+const MOVED_MIN_MILES = 0.25;
+const normalizeAddress = (address: string | null | undefined): string =>
+  (address ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/**
+ * Where an instance meets, if that isn't where its series does. Both the
+ * address and the coordinates have to differ: the same address is often
+ * pinned twice a little apart, and that isn't a move.
+ */
+function movedPlace(
+  inst: UpcomingInstance,
+  series: Beatdown | undefined,
+): { address: string; lat: number; long: number } | null {
+  if (!series || typeof inst.lat !== 'number' || typeof inst.lon !== 'number') return null;
+  const address = (inst.fullAddress ?? '').trim();
+  const usual = normalizeAddress(series.address);
+  if (!address || !usual || normalizeAddress(address) === usual) return null;
+  if (milesBetween(inst.lat, inst.lon, series.lat, series.long) < MOVED_MIN_MILES) return null;
+  return { address, lat: inst.lat, long: inst.lon };
 }
 
 interface UpcomingInstance {
@@ -1375,10 +1410,14 @@ async function fetchUpcomingInstances(): Promise<UpcomingInstance[]> {
 /**
  * Build a map of eventId (series) -> date -> exception from the API.
  */
-function buildInstanceExceptions(instances: UpcomingInstance[]): Map<number, Record<string, InstanceException>> {
+export function buildInstanceExceptions(
+  instances: UpcomingInstance[],
+  seriesById: Map<number, Beatdown> = new Map(),
+): Map<number, Record<string, InstanceException>> {
   const bySeries = new Map<number, Record<string, InstanceException>>();
   for (const inst of instances) {
     if (!inst.seriesId || !inst.startDate) continue;
+    const moved = movedPlace(inst, seriesById.get(inst.seriesId));
     let exception: InstanceException;
     if (inst.seriesException === 'closed') {
       exception = { status: 'closed' };
@@ -1386,7 +1425,10 @@ function buildInstanceExceptions(instances: UpcomingInstance[]): Map<number, Rec
       exception = {
         status: 'different-time',
         timeString: `${formatTime(inst.startTime)} - ${formatTime(inst.endTime)}`,
+        ...(moved ?? {}),
       };
+    } else if (moved) {
+      exception = { status: 'different-place', ...moved };
     } else {
       continue;
     }
@@ -1896,6 +1938,99 @@ async function refreshBoiseQHc(): Promise<void> {
   console.log(`[BoiseHC] Republished all.json with fresh Boise Q/HC data`);
 }
 
+// ---------------------------------------------------------------------------
+// Region contact details (regions.json)
+//
+// How to reach each region: its website and social accounts, from the
+// Nation's org list (which has no email or phone for any region). Published
+// as its own small file so pages that want it fetch it from the CDN, and
+// refreshed at most once a day: it changes rarely, and the org list is six
+// pages of API calls.
+// ---------------------------------------------------------------------------
+
+interface ApiOrg {
+  id: number;
+  name: string;
+  orgType: string;
+  isActive: boolean;
+  logoUrl: string | null;
+  website: string | null;
+  twitter: string | null;
+  facebook: string | null;
+  instagram: string | null;
+}
+
+interface RegionContact {
+  website?: string;
+  twitter?: string;
+  facebook?: string;
+  instagram?: string;
+  logo?: string;
+}
+
+const REGION_CONTACTS_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+/** A link as a region typed it: a full URL, or just a handle ("@F3Gettysburg") */
+export function contactUrl(value: string | null | undefined, handleBase?: string): string | undefined {
+  const text = (value ?? '').trim();
+  if (!text) return undefined;
+  if (/^https?:\/\/\S+$/i.test(text)) return text;
+  if (/^[\w.-]+\.[a-z]{2,}(\/\S*)?$/i.test(text) && !handleBase) return `https://${text}`;
+  const handle = text.replace(/^@/, '');
+  return handleBase && /^[\w.-]+$/.test(handle) ? `${handleBase}${handle}` : undefined;
+}
+
+export function buildRegionContacts(orgs: ApiOrg[]): Record<string, RegionContact> {
+  const regions: Record<string, RegionContact> = {};
+  for (const org of orgs) {
+    if (org.orgType !== 'region' || !org.isActive || !org.name) continue;
+    const contact: RegionContact = {
+      website: contactUrl(org.website),
+      twitter: contactUrl(org.twitter, 'https://x.com/'),
+      facebook: contactUrl(org.facebook, 'https://www.facebook.com/'),
+      instagram: contactUrl(org.instagram, 'https://www.instagram.com/'),
+      logo: contactUrl(org.logoUrl),
+    };
+    // JSON.stringify drops the undefined ones; skip regions with nothing at all
+    if (Object.values(contact).some(Boolean)) regions[org.name] = contact;
+  }
+  return regions;
+}
+
+/** Refresh regions.json from the org list, unless it was refreshed in the last day */
+async function publishRegionContacts(): Promise<void> {
+  const file = storage.bucket(BUCKET_NAME).file(`${DATA_PREFIX}/regions.json`);
+  try {
+    const [meta] = await file.getMetadata();
+    const generatedAt = Date.parse(String((meta?.metadata as any)?.generatedAt ?? ''));
+    if (Date.now() - generatedAt < REGION_CONTACTS_MAX_AGE_MS) return;
+  } catch {
+    // not published yet
+  }
+
+  const orgs: ApiOrg[] = [];
+  for (let pageIndex = 0; pageIndex < 100; pageIndex++) {
+    const response = await fetchWithRetry(`${API_BASE_URL}/v1/org?orgTypes=region&pageIndex=${pageIndex}&pageSize=100`);
+    const page = (response?.orgs ?? []) as ApiOrg[];
+    orgs.push(...page);
+    if (page.length < 100) break;
+  }
+  const regions = buildRegionContacts(orgs);
+  const count = Object.keys(regions).length;
+  if (count === 0) throw new Error('org list had no region with contact details');
+
+  await file.save(JSON.stringify(regions), {
+    contentType: 'application/json',
+    gzip: true,
+    metadata: {
+      cacheControl: 'public, max-age=3600, stale-while-revalidate=86400',
+      metadata: { regionCount: String(count), generatedAt: new Date().toISOString() },
+    },
+  });
+  await file.makePublic();
+  console.log(`[Regions] Published contact details for ${count} of ${orgs.length} regions`);
+}
+
 /**
  * Generate JSON cache file from the F3 Nation API and upload to Cloud Storage
  * Creates: /data/all.json - all active beatdowns (minified, stored gzipped)
@@ -1925,7 +2060,7 @@ async function generateJsonCache(options: { refreshQHc?: boolean } = {}): Promis
     let oneTime: Array<Beatdown & { id: string }> = [];
     try {
       const instances = await fetchUpcomingInstances();
-      const exceptions = buildInstanceExceptions(instances);
+      const exceptions = buildInstanceExceptions(instances, new Map(beatdowns.map(bd => [bd.eventId, bd])));
       let flagged = 0;
       for (const bd of beatdowns) {
         const dates = exceptions.get(bd.eventId);
@@ -1934,7 +2069,7 @@ async function generateJsonCache(options: { refreshQHc?: boolean } = {}): Promis
           flagged++;
         }
       }
-      console.log(`[Exceptions] Flagged ${flagged} beatdowns with closed / different-time dates`);
+      console.log(`[Exceptions] Flagged ${flagged} beatdowns with closed / different-time / different-place dates`);
       oneTime = buildOneTimeBeatdowns(instances, locationMap, beatdowns);
       console.log(`[OneTime] Found ${oneTime.length} one-time events in the next 30 days`);
     } catch (exceptionsError) {
@@ -1953,6 +2088,12 @@ async function generateJsonCache(options: { refreshQHc?: boolean } = {}): Promis
     // appended last: the enrichments above are all keyed by series id, and
     // a one-time event's eventId is an instance id
     beatdowns.push(...oneTime);
+
+    try {
+      await publishRegionContacts();
+    } catch (regionsError) {
+      console.error(`[Regions] Could not publish regions.json; the previous copy stays up:`, regionsError);
+    }
 
     const bucket = storage.bucket(BUCKET_NAME);
     const allFile = bucket.file(`${DATA_PREFIX}/all.json`);
