@@ -168,6 +168,20 @@ const MAX_TYPE_CHIPS = 4;
 const MAX_PINS = 250;
 /** The list and the map sit side by side from this width up */
 const WIDE_SCREEN = '(min-width: 900px)';
+/** Ask the device up to this many times before giving up */
+const LOCATION_MAX_TRIES = 3;
+/** After a refusal that may just be iOS still asking about the browser app */
+const LOCATION_DENIED_RETRY_MS = 2500;
+
+/** Has this site itself been refused location (as far as the browser will say)? */
+const siteDeniedLocation = async (): Promise<boolean> => {
+  try {
+    return (await navigator.permissions.query({name: 'geolocation'})).state === 'denied';
+  } catch {
+    return false;
+  }
+};
+
 /** How long to wait for a rough location, then for the GPS, before giving up */
 const LOCATION_TIMEOUT_MS = 10 * 1000;
 const LOCATION_RETRY_TIMEOUT_MS = 20 * 1000;
@@ -283,6 +297,8 @@ export class NearbyPage implements OnInit, OnDestroy {
   locating = false;
   /** ...and the browser said no again */
   locationRetryFailed = false;
+  /** Counts location requests, so an answer to an earlier one is ignored */
+  private locationRequest = 0;
   /** The last failure was a refusal (not a fix that never arrived) */
   locationDenied = false;
   /** "Use my device location" was picked: if it fails, say so rather than quietly going back */
@@ -376,36 +392,48 @@ export class NearbyPage implements OnInit, OnDestroy {
    * Try to get the user's location
    */
   setMyLocation() {
-    try {
-      if (navigator.geolocation) {
-        // A rough, recent fix is all "what's near me" needs, and it comes
-        // back fast. Asking for a fresh GPS fix within 5 seconds (as this
-        // used to) regularly timed out on phones, indoors especially, and a
-        // timeout looked the same as being refused: people allowed the
-        // prompt and were still told their location wasn't shared.
-        navigator.geolocation.getCurrentPosition(
-          this.onGeolocationSuccess.bind(this),
-          (failure) => {
-            if (failure.code === failure.PERMISSION_DENIED) {
-              this.onGeolocationFailure(failure);
-              return;
-            }
-            // no quick answer: wait longer, and let the GPS have a go
-            navigator.geolocation.getCurrentPosition(
-              this.onGeolocationSuccess.bind(this),
-              this.onGeolocationFailure.bind(this),
-              {enableHighAccuracy: true, timeout: LOCATION_RETRY_TIMEOUT_MS, maximumAge: LOCATION_MAX_AGE_MS},
-            );
-          },
-          {enableHighAccuracy: false, timeout: LOCATION_TIMEOUT_MS, maximumAge: LOCATION_MAX_AGE_MS},
-        );
-      } else {
+    const request = ++this.locationRequest;
+    if (!navigator.geolocation) {
+      this.onGeolocationFailure();
+      return;
+    }
+    // A rough, recent fix is all "what's near me" needs, and it comes back
+    // fast. Asking for a fresh GPS fix within 5 seconds (as this used to)
+    // regularly ran out on phones, and running out looked the same as being
+    // refused: people allowed the prompt and were still told their location
+    // wasn't shared.
+    const attempt = (tries: number, deniedBefore: boolean) => {
+      const succeed = (position: GeolocationPosition) => {
+        if (request === this.locationRequest) this.onGeolocationSuccess(position);
+      };
+      const fail = async (failure: GeolocationPositionError) => {
+        if (request !== this.locationRequest) return;
+        const denied = failure.code === failure.PERMISSION_DENIED;
+        if (tries >= LOCATION_MAX_TRIES || (denied && deniedBefore) || (denied && await siteDeniedLocation())) {
+          this.onGeolocationFailure(failure);
+          return;
+        }
+        // On an iPhone, a browser other than Safari asks twice: iOS asks for
+        // the browser app, then the browser asks for this site. The first
+        // request is turned down (or left waiting) while the iOS question is
+        // still up, and the site's own question never appears. Ask once more
+        // after a pause, by which time the first one has been answered.
+        if (denied) await new Promise(resolve => setTimeout(resolve, LOCATION_DENIED_RETRY_MS));
+        if (request === this.locationRequest) attempt(tries + 1, denied);
+      };
+      try {
+        navigator.geolocation.getCurrentPosition(succeed, fail, {
+          // no quick answer the first time: wait longer, and let the GPS have a go
+          enableHighAccuracy: tries > 1,
+          timeout: tries > 1 ? LOCATION_RETRY_TIMEOUT_MS : LOCATION_TIMEOUT_MS,
+          maximumAge: LOCATION_MAX_AGE_MS,
+        });
+      } catch (error) {
+        console.error('Error getting location:', error);
         this.onGeolocationFailure();
       }
-    } catch (error) {
-      console.error('Error getting location:', error);
-      this.onGeolocationFailure();
-    }
+    };
+    attempt(1, false);
   }
 
   /**
