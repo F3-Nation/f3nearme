@@ -5,6 +5,7 @@
 .search {
   flex: 1 1 320px;
   min-width: 0;
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -58,7 +59,6 @@
   }
 }
 
-.pill.where,
 .pill.radius {
   height: 46px;
   border-radius: 12px;
@@ -79,10 +79,85 @@
   }
 }
 
-.where-label {
-  max-width: 220px;
+// what the search box offers as you type
+.options {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  z-index: 50;
+  max-height: min(60vh, 460px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+  color: var(--text);
+}
+
+.options-head {
+  padding: 10px 10px 4px;
+  font: 600 11px var(--ion-font-family);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font: 400 15px var(--ion-font-family);
+  cursor: pointer;
+
+  &.active,
+  &:hover {
+    background: var(--surface-3);
+  }
+}
+
+.option-icon {
+  flex: none;
+  display: flex;
+  color: var(--accent-text);
+}
+
+.option-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.option-title {
+  font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.option-sub {
+  font-size: 13px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.options-note {
+  padding: 10px;
+  font-size: 13px;
+  color: var(--muted);
 }
 
 button.link {

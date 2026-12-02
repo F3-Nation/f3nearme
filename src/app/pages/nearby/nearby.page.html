@@ -1,25 +1,58 @@
 <ion-header class="ion-no-border">
   <app-site-header active="find">
-    <label class="search">
+    <div class="search" [class.open]="searchOpen">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <span class="sr-only">Search workouts</span>
       <input
+        #searchInput
         type="search"
-        [value]="filterText || ''"
+        role="combobox"
+        aria-label="Search for a region, workout, city or ZIP code"
+        aria-autocomplete="list"
+        aria-controls="find-options"
+        [attr.aria-expanded]="searchOpen"
+        [attr.aria-activedescendant]="activeOptionId"
+        [value]="searchOpen ? query : scopeLabel"
+        (focus)="openSearch()"
+        (blur)="closeSearch()"
         (input)="onSearchInput($event)"
-        placeholder="Search AOs, regions, types or a city…"
+        (keydown)="onSearchKeydown($event)"
+        [placeholder]="searchPlaceholder"
         enterkeyhint="search"
-        autocomplete="off">
-      <button type="button" class="clear" *ngIf="filterText" (click)="clearSearch()" aria-label="Clear search">
+        autocomplete="off"
+        autocorrect="off"
+        spellcheck="false">
+      <button type="button" class="clear" *ngIf="!searchOpen && scopeLabel" (click)="clearSearch()" aria-label="Clear search and use my location">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
-    </label>
-    <button type="button" class="pill where" (click)="openRegionModal()">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" class="pin-icon"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>
-      <span class="where-label">{{ fromLabel }}</span>
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" class="caret"><path d="M6 9l6 6 6-6"/></svg>
-    </button>
-    <button type="button" class="pill radius" (click)="presentActionSheet()" [disabled]="!!filterText" aria-label="Change search distance">
+
+      <!-- regions, cities, workouts and addresses matching what's typed -->
+      <div class="options" id="find-options" role="listbox" *ngIf="searchOpen" (mousedown)="$event.preventDefault()">
+        <ng-container *ngFor="let s of suggestions; let i = index">
+          <div class="options-head" *ngIf="headingFor(i) as heading" role="presentation">{{ heading }}</div>
+          <button type="button" class="option" role="option" tabindex="-1"
+            [id]="'find-option-' + i"
+            [class.active]="i === activeIndex"
+            [attr.aria-selected]="i === activeIndex"
+            (click)="pick(s)">
+            <span class="option-icon" [ngSwitch]="s.kind" aria-hidden="true">
+              <svg *ngSwitchCase="'me'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+              <svg *ngSwitchCase="'region'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>
+              <svg *ngSwitchCase="'workout'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+              <svg *ngSwitchCase="'text'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <svg *ngSwitchDefault width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>
+            </span>
+            <span class="option-text">
+              <span class="option-title">{{ s.title }}</span>
+              <span class="option-sub" *ngIf="s.sub">{{ s.sub }}</span>
+            </span>
+          </button>
+        </ng-container>
+        <div class="options-note" *ngIf="!query && suggestions.length < 2">Type a city, ZIP code, region or workout name.</div>
+        <div class="options-note" *ngIf="placesLoading">Looking up addresses…</div>
+        <div class="options-note" *ngIf="!placesLoading && !suggestions.length">Nothing matches. Try a city, ZIP code or region name.</div>
+      </div>
+    </div>
+    <button type="button" class="pill radius" (click)="presentActionSheet()" [disabled]="unbounded" aria-label="Change search distance">
       Within {{ limit }} mi
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" class="caret"><path d="M6 9l6 6 6-6"/></svg>
     </button>
@@ -37,44 +70,6 @@
 </ion-header>
 
 <ion-content [fullscreen]="true" [class.map-open]="mapOpen">
-  <!-- Region Modal -->
-  <ion-modal [isOpen]="showRegionModal" (ionModalDidDismiss)="closeRegionModal()">
-    <ng-template>
-      <ion-header>
-        <ion-toolbar>
-          <ion-title>Choose Location</ion-title>
-          <ion-buttons slot="end">
-            <ion-button (click)="closeRegionModal()">Close</ion-button>
-          </ion-buttons>
-        </ion-toolbar>
-      </ion-header>
-      <ion-content class="ion-padding">
-        <!-- Region and city search -->
-        <ion-searchbar
-          mode="ios"
-          [(ngModel)]="citySearchText"
-          (ionInput)="filterCities($event)"
-          placeholder="Search by region, city, or state"
-        ></ion-searchbar>
-
-        <ion-list>
-          <ion-item button detail="false" (click)="selectMyLocation()">
-            <ion-label>Use My Location</ion-label>
-            <ion-icon name="location" slot="end"></ion-icon>
-          </ion-item>
-
-          <ion-item button detail="false" *ngFor="let city of filteredCities" (click)="selectCity(city)">
-            <ion-label class="ion-text-wrap">
-              <h2>{{city.city}}</h2>
-              <ion-text color="primary" *ngIf="city.distance >= 0"><p>{{city.distance | number:'1.0-1'}} miles away</p></ion-text>
-              <p>{{city.regions.length === 1 ? 'Region' : 'Regions'}}: {{city.regions.join(', ')}}</p>
-            </ion-label>
-          </ion-item>
-        </ion-list>
-      </ion-content>
-    </ng-template>
-  </ion-modal>
-
   <main class="page-wrap find" *ngIf="allBDs; else loading">
 
     <!-- the closest workout on the first day there is one -->
@@ -88,7 +83,7 @@
           </div>
         </div>
         <div class="hero-meta">
-          <span *ngIf="userLocation"><strong>{{ h.bd.milesFromMe | number:'1.1-1' }} mi</strong> away</span>
+          <span *ngIf="origin"><strong>{{ h.bd.milesFromMe | number:'1.1-1' }} mi</strong> away</span>
           <span>{{ h.bd.address }}</span>
           <span>{{ h.type }}<ng-container *ngIf="h.occ.q"> · Q: <strong>{{ h.occ.q }}</strong></ng-container></span>
           <span *ngIf="h.occ.timeChanged" class="changed">Time change: usually {{ h.usualStart }}</span>
@@ -123,8 +118,9 @@
 
     <div class="split">
       <section class="list" aria-label="Workouts">
-        <p class="results-for" *ngIf="filterText && !filterTooShort">
-          Results for “{{ filterText }}”
+        <p class="results-for" *ngIf="unbounded && !filterTooShort">
+          <ng-container *ngIf="filterText">Results for “{{ filterText }}”</ng-container>
+          <ng-container *ngIf="regionFilter">Every workout in the {{ regionFilter }} region</ng-container>
           <button type="button" class="link" (click)="clearSearch()">Clear search</button>
         </p>
 
@@ -163,7 +159,7 @@
                 <span class="notes" *ngIf="row.bd.notes" [innerHtml]="row.bd.notes | highlight:filterText"></span>
                 <span class="hc-line" *ngIf="row.occ.hc"><span class="badge hc">{{ row.occ.hc }} HC{{ row.occ.hc === 1 ? '' : 's' }}</span></span>
               </div>
-              <div class="dist" *ngIf="userLocation">
+              <div class="dist" *ngIf="origin">
                 <span class="cond">{{ row.bd.milesFromMe | number:'1.1-1' }}<span class="unit"> mi</span></span>
               </div>
             </button>
@@ -186,8 +182,8 @@
         <!-- Empty state if no location is selected and modal is closed -->
         <div *ngIf="!selectedLocation" class="empty-box">
           <h3>No location selected</h3>
-          <p>Please choose a region or city to see nearby workouts.</p>
-          <p><button type="button" class="btn sm" (click)="openRegionModal()">Choose location</button></p>
+          <p>Search for a city, ZIP code or region to see workouts there.</p>
+          <p><button type="button" class="btn sm" (click)="focusSearch()">Choose location</button></p>
         </div>
 
         <!-- Show approximate location message if available -->
@@ -212,7 +208,8 @@
           [selectedId]="selectedPinId"
           [home]="homePoint"
           [ringCenter]="ringCenter"
-          [ringMiles]="filterText ? null : limit"
+          [ringMiles]="unbounded ? null : limit"
+          [homeKind]="selectedPlace ? 'stay' : 'me'"
           [fitKey]="mapFitKey"
           (pinSelect)="onPinSelect($event)">
         </app-bd-map>
@@ -222,7 +219,7 @@
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
             List
           </button>
-          <button type="button" class="pill overlay within" (click)="presentActionSheet()" *ngIf="!filterText">Within {{ limit }} mi</button>
+          <button type="button" class="pill overlay within" (click)="presentActionSheet()" *ngIf="!unbounded">Within {{ limit }} mi</button>
           <!-- phones, full map: which morning the pins are for -->
           <div class="map-days" role="group" aria-label="Day" *ngIf="dayPills.length">
             <button type="button" class="pill overlay" [class.on]="!dayFilter" (click)="pickDay(null)">All days</button>
@@ -247,7 +244,7 @@
             <div class="eyebrow accent">{{ s.day.dateDisplay }} · {{ s.startLabel }}</div>
             <div class="cond name">{{ s.bd.name }}</div>
             <div class="sub">
-              {{ s.bd.address }}<ng-container *ngIf="userLocation"> · {{ s.bd.milesFromMe | number:'1.1-1' }} mi</ng-container><ng-container *ngIf="s.occ.hc"> · {{ s.occ.hc }} HC</ng-container>
+              {{ s.bd.address }}<ng-container *ngIf="origin"> · {{ s.bd.milesFromMe | number:'1.1-1' }} mi</ng-container><ng-container *ngIf="s.occ.hc"> · {{ s.occ.hc }} HC</ng-container>
             </div>
           </div>
           <a class="btn light sm" [routerLink]="['/workout', s.bd.id]">View AO</a>

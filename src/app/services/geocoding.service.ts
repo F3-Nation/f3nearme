@@ -37,13 +37,13 @@ export class GeocodingService {
   private lastRequestAt = 0;
 
   /** Places matching what's been typed so far; safe to call as the user types */
-  async suggest(query: string): Promise<GeocodeResult[]> {
+  async suggest(query: string, limit = 6): Promise<GeocodeResult[]> {
     const q = query.trim();
     if (q.length < 3) {return [];}
 
     const url = new URL('https://photon.komoot.io/api/');
     url.searchParams.set('q', q);
-    url.searchParams.set('limit', '6');
+    url.searchParams.set('limit', `${limit}`);
     url.searchParams.set('lang', 'en');
 
     const response = await fetch(url.toString(), {headers: {Accept: 'application/json'}});
@@ -56,6 +56,23 @@ export class GeocodingService {
         .filter(r => Number.isFinite(r.lat) && Number.isFinite(r.long))
         // the same building often comes back once per OSM object
         .filter(r => !seen.has(r.placeName) && !!seen.add(r.placeName));
+  }
+
+  /**
+   * A US ZIP code, from Zippopotam (free, keyless). The general geocoder
+   * answers a bare five digits with postcodes from all over the world.
+   */
+  async zip(code: string): Promise<GeocodeResult[]> {
+    const response = await fetch(`https://api.zippopotam.us/us/${encodeURIComponent(code.trim())}`);
+    if (response.status === 404) {return [];}
+    if (!response.ok) {
+      throw new Error(`ZIP lookup failed (${response.status})`);
+    }
+    const body = await response.json() as {places?: Array<Record<string, string>>};
+    return (body.places ?? []).map(place => {
+      const label = `${place['place name']}, ${place['state abbreviation']} ${code.trim()}`;
+      return {label, placeName: label, lat: Number(place['latitude']), long: Number(place['longitude'])};
+    }).filter(r => Number.isFinite(r.lat) && Number.isFinite(r.long)).slice(0, 1);
   }
 
   async search(query: string): Promise<GeocodeResult[]> {
