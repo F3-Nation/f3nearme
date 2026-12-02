@@ -1,34 +1,35 @@
 <ion-header class="ion-no-border">
   <app-site-header active="find">
-    <div class="search" [class.open]="searchOpen">
+    <div class="search" [class.open]="searchOpen" [class.off]="!selectedLocation">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
       <input
         #searchInput
         type="search"
         role="combobox"
-        aria-label="Search for a region, workout, city or ZIP code"
+        aria-label="Search workouts, events and regions"
         aria-autocomplete="list"
         aria-controls="find-options"
-        [attr.aria-expanded]="searchOpen"
+        [attr.aria-expanded]="searchOpen && suggestions.length > 0"
         [attr.aria-activedescendant]="activeOptionId"
-        [value]="searchOpen ? query : scopeLabel"
+        [value]="searchOpen ? query : searchLabel"
+        [disabled]="!selectedLocation"
         (focus)="openSearch()"
         (blur)="closeSearch()"
         (input)="onSearchInput($event)"
         (keydown)="onSearchKeydown($event)"
-        [placeholder]="searchPlaceholder"
+        placeholder="Search workouts, types, regions…"
         enterkeyhint="search"
         autocomplete="off"
         autocorrect="off"
         spellcheck="false">
-      <button type="button" class="clear" *ngIf="!searchOpen && scopeLabel" (click)="clearSearch()" aria-label="Clear search and use my location">
+      <button type="button" class="clear" *ngIf="!searchOpen && searchLabel" (click)="clearSearch()" aria-label="Clear search">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
 
-      <!-- regions, cities, workouts and addresses matching what's typed -->
-      <div class="options" id="find-options" role="listbox" *ngIf="searchOpen" (mousedown)="$event.preventDefault()">
+      <!-- what the search could mean: narrow the list, a region, or one workout -->
+      <div class="options" id="find-options" role="listbox" *ngIf="searchOpen && suggestions.length" (mousedown)="$event.preventDefault()">
         <ng-container *ngFor="let s of suggestions; let i = index">
-          <div class="options-head" *ngIf="headingFor(i) as heading" role="presentation">{{ heading }}</div>
+          <div class="options-head" *ngIf="headingFor(suggestions, i) as heading" role="presentation">{{ heading }}</div>
           <button type="button" class="option" role="option" tabindex="-1"
             [id]="'find-option-' + i"
             [class.active]="i === activeIndex"
@@ -47,13 +48,15 @@
             </span>
           </button>
         </ng-container>
-        <div class="options-note" *ngIf="!query && suggestions.length < 2">Type a city, ZIP code, region or workout name.</div>
-        <div class="options-note" *ngIf="placesLoading">Looking up addresses…</div>
-        <div class="options-note" *ngIf="!placesLoading && !suggestions.length">Nothing matches. Try a city, ZIP code or region name.</div>
       </div>
     </div>
+    <button type="button" class="pill where" (click)="openWhere()" aria-label="Change location">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" class="pin-icon"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>
+      <span class="where-label">{{ whereLabel }}</span>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" class="caret"><path d="M6 9l6 6 6-6"/></svg>
+    </button>
     <button type="button" class="pill radius" (click)="presentActionSheet()" [disabled]="unbounded" aria-label="Change search distance">
-      <span class="within-word">Within&nbsp;</span>{{ limit }} mi
+      Within {{ limit }} mi
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" class="caret"><path d="M6 9l6 6 6-6"/></svg>
     </button>
   </app-site-header>
@@ -61,6 +64,64 @@
 </ion-header>
 
 <ion-content [fullscreen]="true" [class.map-open]="mapOpen">
+  <!-- the location picker: where you are, apart from what you're searching for -->
+  <ion-modal class="where-modal" [isOpen]="whereOpen" (ionModalDidPresent)="onWherePresented()" (ionModalDidDismiss)="closeWhere()">
+    <ng-template>
+      <div class="where-sheet">
+        <div class="where-top">
+          <h2 class="cond">Where are you?</h2>
+          <button type="button" class="icon-btn" (click)="closeWhere()" aria-label="Close">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <div class="search where-box">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" class="pin-icon"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>
+          <input
+            id="where-input"
+            type="search"
+            role="combobox"
+            aria-label="City, ZIP code or address"
+            aria-autocomplete="list"
+            aria-controls="where-options"
+            aria-expanded="true"
+            [attr.aria-activedescendant]="whereSuggestions[whereActiveIndex] ? 'where-option-' + whereActiveIndex : null"
+            [value]="whereQuery"
+            (input)="onWhereInput($event)"
+            (keydown)="onWhereKeydown($event)"
+            placeholder="City, ZIP code or address"
+            enterkeyhint="go"
+            autocomplete="off"
+            autocorrect="off"
+            spellcheck="false">
+        </div>
+        <div class="where-list" id="where-options" role="listbox">
+          <ng-container *ngFor="let s of whereSuggestions; let i = index">
+            <div class="options-head" *ngIf="headingFor(whereSuggestions, i) as heading" role="presentation">{{ heading }}</div>
+            <button type="button" class="option" role="option" tabindex="-1"
+              [id]="'where-option-' + i"
+              [class.active]="i === whereActiveIndex"
+              [attr.aria-selected]="i === whereActiveIndex"
+              (click)="pickWhere(s)">
+              <span class="option-icon" [ngSwitch]="s.kind" aria-hidden="true">
+                <svg *ngSwitchCase="'me'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+                <svg *ngSwitchCase="'region'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>
+                <svg *ngSwitchCase="'workout'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                <svg *ngSwitchCase="'text'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <svg *ngSwitchDefault width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>
+              </span>
+              <span class="option-text">
+                <span class="option-title">{{ s.title }}</span>
+                <span class="option-sub" *ngIf="s.sub">{{ s.sub }}</span>
+              </span>
+            </button>
+          </ng-container>
+          <div class="options-note" *ngIf="placesLoading">Looking up addresses…</div>
+          <div class="options-note" *ngIf="!placesLoading && !whereSuggestions.length">Nothing matches. Try a city and state, or a ZIP code.</div>
+        </div>
+      </div>
+    </ng-template>
+  </ion-modal>
+
   <main class="page-wrap find" *ngIf="allBDs; else loading">
 
     <!-- the closest workout on the first day there is one -->
@@ -113,7 +174,7 @@
       <h2 class="cond" id="locate-title">Where are you?</h2>
       <p>We can’t see your location. Share it, or enter the city or ZIP code you’re in. Distances are measured from there.</p>
       <div class="locate-actions">
-        <button type="button" class="btn" (click)="focusSearch()">Enter a city or ZIP</button>
+        <button type="button" class="btn" (click)="openWhere()">Enter a city or ZIP</button>
         <button type="button" class="btn ghost" (click)="retryMyLocation()" [disabled]="locating">
           {{ locating ? 'Checking…' : 'Use my device location' }}
         </button>
@@ -130,9 +191,12 @@
 
     <div class="split">
       <section class="list" aria-label="Workouts">
-        <p class="results-for" *ngIf="unbounded && !filterTooShort">
-          <ng-container *ngIf="filterText">Results for “{{ filterText }}”</ng-container>
-          <ng-container *ngIf="regionFilter">Every workout in the {{ regionFilter }} region</ng-container>
+        <p class="results-for" *ngIf="(filterText || regionFilter) && !filterTooShort">
+          <span>
+            <ng-container *ngIf="filterText">Results for “{{ filterText }}”<ng-container *ngIf="!regionFilter"> within {{ limit }} mi</ng-container></ng-container>
+            <ng-container *ngIf="filterText && regionFilter"> in the {{ regionFilter }} region</ng-container>
+            <ng-container *ngIf="!filterText && regionFilter">Every workout in the {{ regionFilter }} region</ng-container>
+          </span>
           <button type="button" class="link" (click)="clearSearch()">Clear search</button>
         </p>
 

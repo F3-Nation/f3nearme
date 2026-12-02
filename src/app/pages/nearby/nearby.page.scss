@@ -59,6 +59,7 @@
   }
 }
 
+.pill.where,
 .pill.radius {
   height: 46px;
   border-radius: 12px;
@@ -77,6 +78,59 @@
     opacity: 0.5;
     cursor: default;
   }
+}
+
+.search.off {
+  opacity: 0.5;
+}
+
+.where-label {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// the location picker
+.where-sheet {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  padding-top: calc(20px + var(--ion-safe-area-top, 0px));
+  background: var(--bg);
+  color: var(--text);
+}
+
+.where-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  h2 {
+    margin: 0;
+    font-size: 30px;
+  }
+}
+
+.where-box {
+  flex: none;
+
+  .pin-icon {
+    color: var(--accent-text);
+  }
+
+  input {
+    font-size: 16px; // smaller makes iOS zoom the page on focus
+  }
+}
+
+.where-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 // what the search box offers as you type
@@ -684,29 +738,36 @@ button.link {
 // ---------------------------------------------------------------------------
 
 @media (max-width: 899px) {
-  // the search box and the distance share one row
-  .search {
-    flex: 1 1 0;
+  // first row: where and how far; second row: the search box
+  .search:not(.where-box) {
+    order: 3;
+    flex-basis: 100%;
     height: 48px;
     border-radius: 14px;
   }
 
-  // ...but what the box offers gets the full width of the screen
-  .options {
-    right: auto;
-    width: calc(100vw - 36px);
+  .pill.where {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 44px;
+    border-radius: 14px;
+    font-weight: 600;
+    justify-content: flex-start;
+
+    .caret {
+      margin-left: auto;
+    }
+  }
+
+  .where-label {
+    max-width: none;
   }
 
   .pill.radius {
     flex: none;
-    height: 48px;
+    height: 44px;
     border-radius: 14px;
     padding: 0 14px;
-  }
-
-  // "30 mi" is enough beside the box
-  .within-word {
-    display: none;
   }
 
   .find {

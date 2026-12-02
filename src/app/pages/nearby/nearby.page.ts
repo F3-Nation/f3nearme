@@ -120,9 +120,7 @@ const SUGGESTION_HEADINGS: Record<Suggestion['kind'], string> = {
 const MAX_REGION_SUGGESTIONS = 4;
 const MAX_CITY_SUGGESTIONS = 4;
 const MAX_WORKOUT_SUGGESTIONS = 5;
-const MAX_PLACE_SUGGESTIONS = 4;
-/** ...and when a region, city or workout already matches, addresses take a back seat */
-const MAX_PLACE_SUGGESTIONS_BESIDE_MATCHES = 2;
+const MAX_PLACE_SUGGESTIONS = 5;
 /** With nothing typed yet: the closest cities */
 const MAX_NEARBY_CITY_SUGGESTIONS = 6;
 /** How long to wait after the last keystroke before looking up addresses */
@@ -132,13 +130,17 @@ const PLACE_MAX_MILES_FROM_A_WORKOUT = 50;
 /** Ask for more than we show: many answers are far from any workout */
 const PLACE_LOOKUP_LIMIT = 12;
 const CITY_AND_STATE = /^[A-Za-z][A-Za-z .'-]+, [A-Z]{2}$/;
-/** localStorage: the region or place picked last, for when location is off */
+/** localStorage: the place picked last, for when location is off */
 const SCOPE_KEY = 'f3nearme.findScope';
 const ZIP_CODE = /^\d{5}$/;
 
 /** Lowercase, punctuation to spaces: "Charleston, SC" and "charleston sc" compare equal */
 const normalize = (text: string | null | undefined): string =>
     (text ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+const joinParts = (...parts: string[]): string => parts.filter(Boolean).join(' · ');
+const milesAway = (distance?: number): string =>
+    distance >= 0 ? `${distance.toFixed(distance < 10 ? 1 : 0)} mi away` : '';
 
 const MILES_OPTIONS = [10, 20, 30, 50, 100];
 const DEFAULT_LIMIT = 30;
@@ -189,7 +191,7 @@ export class NearbyPage implements OnInit, OnDestroy {
   days: Day[];
   limit = this.loadLimit();
   showRegion = false;
-  /** A free-text search across every workout in the country */
+  /** A free-text search of the workouts within range */
   filterText: string;
   /** A picked region: show all of its workouts, however far apart */
   regionFilter: string | null = null;
@@ -203,6 +205,11 @@ export class NearbyPage implements OnInit, OnDestroy {
   suggestions: Suggestion[] = [];
   /** The row Enter would pick */
   activeIndex = 0;
+  // The location picker
+  whereOpen = false;
+  whereQuery = '';
+  whereSuggestions: Suggestion[] = [];
+  whereActiveIndex = 0;
   placesLoading = false;
   private places: GeocodeResult[] = [];
   private placeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -289,7 +296,8 @@ export class NearbyPage implements OnInit, OnDestroy {
           MIN_FILTER_TEXT_LENGTH} characters`;
     }
 
-    if (this.filterText) return `No F3 workouts matching "${this.filterText}"`;
+    if (this.filterText && this.regionFilter) return `No F3 workouts in ${this.regionFilter} matching "${this.filterText}"`;
+    if (this.filterText) return `No F3 workouts within ${this.limit} miles matching "${this.filterText}"`;
     if (this.regionFilter) return `No upcoming F3 workouts in ${this.regionFilter}`;
     return `No F3 workouts within ${this.limit} miles of ${this.selectedPlace || this.selectedCity ? 'there' : 'your location'}`;
   }
@@ -423,8 +431,9 @@ export class NearbyPage implements OnInit, OnDestroy {
         bd.milesFromMe = this.distance(bd.lat, bd.long, origin.latitude, origin.longitude);
       }
 
-      if (this.regionFilter) return bd.region === this.regionFilter;
-      return this.filterText ? matchesText(bd) : dist < this.limit;
+      // a region shows whole; anything else stays within range of you
+      const inScope = this.regionFilter ? bd.region === this.regionFilter : dist < this.limit;
+      return inScope && (!this.filterText || matchesText(bd));
     });
 
     // the type chips come from what's actually around; the chosen one then
@@ -718,14 +727,14 @@ export class NearbyPage implements OnInit, OnDestroy {
     return location && !this.unbounded ? {lat: location.latitude, long: location.longitude} : null;
   }
 
-  /** A text or region search isn't limited to the radius */
+  /** A region shows all of its workouts, however far apart: the radius doesn't apply */
   get unbounded(): boolean {
-    return !!this.filterText || !!this.regionFilter;
+    return !!this.regionFilter;
   }
 
-  /** A region, city, address or text search was chosen, rather than "near me" */
+  /** A city or address was picked as "here", rather than the device's location */
   private get explicitScope(): boolean {
-    return this.unbounded || !!this.selectedPlace || !!this.selectedCity;
+    return !!this.selectedPlace || !!this.selectedCity;
   }
 
   /** Where distances are measured from: the place you picked, else the device's location */
@@ -736,28 +745,22 @@ export class NearbyPage implements OnInit, OnDestroy {
   }
 
   // -------------------------------------------------------------------------
-  // The search box: regions, cities, workouts and addresses in one place
+  // The search box: narrows what's listed, and never moves where you are
   // -------------------------------------------------------------------------
 
-  /** What the closed box shows: the search in force ('' when it's just "near me") */
-  get scopeLabel(): string {
+  /** What the closed box shows: the search in force */
+  get searchLabel(): string {
     if (this.filterText) return this.filterText;
-    if (this.regionFilter) return `${this.regionFilter} region`;
-    if (this.selectedPlace) return this.selectedPlace.label;
-    return this.selectedCity?.city ?? '';
-  }
-
-  get searchPlaceholder(): string {
-    return this.selectedLocation ? 'City, ZIP, region or workout…' : 'Enter a city or ZIP…';
+    return this.regionFilter ? `${this.regionFilter} region` : '';
   }
 
   get activeOptionId(): string | null {
     return this.searchOpen && this.suggestions[this.activeIndex] ? `find-option-${this.activeIndex}` : null;
   }
 
-  headingFor(index: number): string {
-    const kind = this.suggestions[index].kind;
-    return index > 0 && this.suggestions[index - 1].kind === kind ? '' : SUGGESTION_HEADINGS[kind];
+  headingFor(list: Suggestion[], index: number): string {
+    const kind = list[index].kind;
+    return index > 0 && list[index - 1].kind === kind ? '' : SUGGESTION_HEADINGS[kind];
   }
 
   openSearch() {
@@ -765,151 +768,100 @@ export class NearbyPage implements OnInit, OnDestroy {
     // a text search can be edited; anything else starts fresh
     this.query = this.filterText || '';
     this.searchOpen = true;
-    this.places = [];
     this.buildSuggestions();
-    this.schedulePlaceLookup();
   }
 
   closeSearch() {
     this.searchOpen = false;
     this.query = '';
-    this.placeSeq++;
-    this.placesLoading = false;
-    clearTimeout(this.placeTimer);
-  }
-
-  /** The "Choose location" button on the empty state */
-  focusSearch() {
-    this.searchInput?.nativeElement.focus();
   }
 
   onSearchInput(event: Event) {
     this.query = (event.target as HTMLInputElement).value;
     this.searchOpen = true;
-    this.places = [];
     this.buildSuggestions();
-    this.schedulePlaceLookup();
   }
 
   onSearchKeydown(event: KeyboardEvent) {
     switch (event.key) {
       case 'ArrowDown':
-      case 'ArrowUp': {
+      case 'ArrowUp':
         event.preventDefault();
-        const count = this.suggestions.length;
-        if (!count) return;
-        const step = event.key === 'ArrowDown' ? 1 : -1;
-        this.activeIndex = (this.activeIndex + step + count) % count;
-        setTimeout(() => document.getElementById(`find-option-${this.activeIndex}`)?.scrollIntoView({block: 'nearest'}));
+        this.activeIndex = this.stepActive(this.suggestions, this.activeIndex, event.key, 'find-option-');
+        break;
+      case 'Enter': {
+        event.preventDefault();
+        const choice = this.suggestions[this.activeIndex];
+        if (choice) {
+          this.pick(choice);
+        } else if (!this.query.trim()) {
+          this.clearSearch();
+        }
         break;
       }
-      case 'Enter':
-        event.preventDefault();
-        void this.submitSearch();
-        break;
       case 'Escape':
         this.searchInput?.nativeElement.blur();
         break;
     }
   }
 
-  /**
-   * Enter: take the highlighted row. If the only thing on offer so far is the
-   * text search and the address lookup hasn't answered (a ZIP code, typed
-   * fast), wait for it: the place is what was meant.
-   */
-  private async submitSearch() {
-    if (this.suggestions[this.activeIndex]?.kind === 'text' || !this.suggestions.length) {
-      await this.lookupPlaces();
-    }
-    const choice = this.suggestions[this.activeIndex];
-    if (choice) this.pick(choice);
+  /** Arrow keys: move the highlighted row, wrapping at either end */
+  private stepActive(list: Suggestion[], active: number, key: string, idPrefix: string): number {
+    if (!list.length) return 0;
+    const next = (active + (key === 'ArrowDown' ? 1 : -1) + list.length) % list.length;
+    setTimeout(() => document.getElementById(`${idPrefix}${next}`)?.scrollIntoView({block: 'nearest'}));
+    return next;
   }
 
+  /** A row under the search box */
   pick(choice: Suggestion) {
+    // leaving the box empties it, so read what was typed first
+    const typed = this.query.trim();
+    this.searchInput?.nativeElement.blur();
     if (choice.kind === 'workout') {
-      this.searchInput?.nativeElement.blur();
       this.closeSearch();
       // let the list close on screen before this page is put away
       setTimeout(() => this.router.navigate(['/workout', choice.bd.id]));
       return;
     }
-
-    this.filterText = '';
-    this.regionFilter = null;
-    this.selectedPlace = null;
-    this.selectedCity = null;
-    switch (choice.kind) {
-      case 'me':
-        this.useMyLocation();
-        break;
-      case 'region':
-        this.regionFilter = choice.region.name;
-        this.selectedLocation = {latitude: choice.region.lat, longitude: choice.region.long};
-        break;
-      case 'city':
-        this.selectedCity = choice.city;
-        this.selectedLocation = {latitude: choice.city.lat, longitude: choice.city.long};
-        break;
-      case 'place':
-        this.selectedPlace = choice.place;
-        this.selectedLocation = {latitude: choice.place.lat, longitude: choice.place.long};
-        break;
-      case 'text':
-        this.filterText = this.query.trim();
-        // a text search needs somewhere to stand, even with no location known
-        this.selectedLocation = this.selectedLocation ?? {latitude: 39.5, longitude: -98.35};
-        break;
-    }
-    if (choice.kind !== 'me') this.locationFailure = false;
-    this.saveScope();
-    // "here" may have moved: re-measure how far the cities and regions are
-    this.extractCities();
-    this.searchInput?.nativeElement.blur();
+    this.filterText = choice.kind === 'text' ? typed : '';
+    this.regionFilter = choice.kind === 'region' ? choice.region.name : null;
     this.closeSearch();
-    if (!this.selectedLocation) {
-      // nowhere to search from until the location comes back
-      this.days = [];
-      this.refreshView();
-    }
     this.setNearbyBeatdowns();
   }
 
-  /** The rows under the box for what's typed so far (addresses arrive separately) */
-  private buildSuggestions() {
-    const text = normalize(this.query);
-    const tokens = text.split(' ').filter(Boolean);
-    const matches = (key: string) => tokens.every(token => key.includes(token));
-    const miles = (distance?: number) => distance >= 0 ? `${distance.toFixed(distance < 10 ? 1 : 0)} mi away` : '';
-    const join = (...parts: string[]) => parts.filter(Boolean).join(' · ');
-    const result: Suggestion[] = [];
-    // addresses are typed by hand; only offer the ones that came out as "City, ST"
-    const cities = this.cities.filter(city => CITY_AND_STATE.test(city.city));
+  /** The x in the search box: back to everything within range */
+  clearSearch() {
+    this.filterText = '';
+    this.regionFilter = null;
+    this.searchInput?.nativeElement.blur();
+    this.closeSearch();
+    this.setNearbyBeatdowns();
+  }
 
-    if (text.length < 2) {
-      result.push({kind: 'me', title: 'Use my location', sub: this.myLocation ? '' : 'Asks your browser where you are'});
-      // without knowing where you are there's no "closest" to offer
-      const nearest = this.origin ? cities.slice(0, MAX_NEARBY_CITY_SUGGESTIONS) : [];
-      for (const city of nearest) {
-        result.push({kind: 'city', title: city.city, sub: join(miles(city.distance), city.regions.join(', ')), city});
+  /** The rows under the search box for what's typed so far */
+  private buildSuggestions() {
+    const typed = this.query.trim();
+    const matches = this.tokenMatcher(typed);
+    const result: Suggestion[] = [];
+
+    if (normalize(typed).length >= 2) {
+      // first, so Enter does the plain thing: narrow the list in front of you
+      if (typed.length >= MIN_FILTER_TEXT_LENGTH) {
+        result.push({
+          kind: 'text',
+          title: `Workouts within ${this.limit} mi matching “${typed}”`,
+          sub: 'Names, addresses, types and notes',
+        });
       }
-    } else {
+
       this.regions.filter(region => matches(normalize(region.name)))
           .slice(0, MAX_REGION_SUGGESTIONS)
           .forEach(region => result.push({
             kind: 'region',
             title: region.name,
-            sub: join(`${region.count} workout${region.count === 1 ? '' : 's'}`, region.where, miles(region.distance)),
+            sub: joinParts(`${region.count} workout${region.count === 1 ? '' : 's'}`, region.where, milesAway(region.distance)),
             region,
-          }));
-
-      // a city of that name first, then cities whose region has it
-      const byName = (city: RegionCity) => matches(normalize(city.city)) ? 0 : 1;
-      cities.filter(city => matches(this.cityKey(city)))
-          .sort((a, b) => byName(a) - byName(b))
-          .slice(0, MAX_CITY_SUGGESTIONS)
-          .forEach(city => result.push({
-            kind: 'city', title: city.city, sub: join(miles(city.distance), city.regions.join(', ')), city,
           }));
 
       // an AO meets several mornings a week: offer it once
@@ -925,25 +877,136 @@ export class NearbyPage implements OnInit, OnDestroy {
       workouts.slice(0, MAX_WORKOUT_SUGGESTIONS).forEach(bd => result.push({
         kind: 'workout',
         title: bd.name,
-        sub: join(bd.date ? 'One-time event' : typeLabel(bd.type), bd.region, bd.address ? this.extractCity(bd.address) : ''),
+        sub: joinParts(bd.date ? 'One-time event' : typeLabel(bd.type), bd.region, bd.address ? this.extractCity(bd.address) : ''),
         bd,
       }));
-
-      this.places.slice(0, result.length ? MAX_PLACE_SUGGESTIONS_BESIDE_MATCHES : MAX_PLACE_SUGGESTIONS).forEach(place => result.push({
-        kind: 'place', title: place.label, sub: place.placeName === place.label ? '' : place.placeName, place,
-      }));
-
-      if (this.query.trim().length >= MIN_FILTER_TEXT_LENGTH && !ZIP_CODE.test(this.query.trim())) {
-        result.push({
-          kind: 'text',
-          title: `Search every workout for “${this.query.trim()}”`,
-          sub: 'Names, addresses, types and notes',
-        });
-      }
     }
 
     this.suggestions = result;
     this.activeIndex = 0;
+  }
+
+  /** A test for "every word typed appears in this (normalized) text" */
+  private tokenMatcher(typed: string): (key: string) => boolean {
+    const tokens = normalize(typed).split(' ').filter(Boolean);
+    return key => tokens.every(token => key.includes(token));
+  }
+
+  // -------------------------------------------------------------------------
+  // The location picker: where you are, which is where distances run from
+  // -------------------------------------------------------------------------
+
+  /** The location button: the place picked, or the device's location */
+  get whereLabel(): string {
+    if (this.selectedPlace) return this.selectedPlace.label;
+    if (this.selectedCity) return this.selectedCity.city;
+    return this.myLocation && this.selectedLocation ? 'My location' : 'Set location';
+  }
+
+  openWhere() {
+    this.whereQuery = '';
+    this.places = [];
+    this.placesLoading = false;
+    this.buildWhereSuggestions();
+    this.whereOpen = true;
+  }
+
+  closeWhere() {
+    this.whereOpen = false;
+    this.placeSeq++;
+    this.placesLoading = false;
+    clearTimeout(this.placeTimer);
+  }
+
+  /** The sheet is up: put the cursor in its box */
+  onWherePresented() {
+    document.getElementById('where-input')?.focus();
+  }
+
+  onWhereInput(event: Event) {
+    this.whereQuery = (event.target as HTMLInputElement).value;
+    this.places = [];
+    this.buildWhereSuggestions();
+    this.schedulePlaceLookup();
+  }
+
+  onWhereKeydown(event: KeyboardEvent) {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      this.whereActiveIndex = this.stepActive(this.whereSuggestions, this.whereActiveIndex, event.key, 'where-option-');
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      void this.submitWhere();
+    }
+  }
+
+  /**
+   * Enter: take the highlighted row. If the address lookup hasn't answered
+   * yet (a ZIP code, typed fast) and nothing else matched, wait for it.
+   */
+  private async submitWhere() {
+    const typedSomething = this.whereQuery.trim().length > 0;
+    if (typedSomething && !this.whereSuggestions.length) await this.lookupPlaces();
+    const choice = this.whereSuggestions[this.whereActiveIndex];
+    if (choice && (typedSomething || choice.kind !== 'me')) this.pickWhere(choice);
+  }
+
+  /** A row in the location picker. Whatever is being searched for stays. */
+  pickWhere(choice: Suggestion) {
+    this.selectedPlace = null;
+    this.selectedCity = null;
+    if (choice.kind === 'me') {
+      this.useMyLocation();
+    } else {
+      if (choice.kind === 'city') {
+        this.selectedCity = choice.city;
+      } else {
+        this.selectedPlace = choice.place;
+      }
+      const picked = choice.city ?? choice.place;
+      this.selectedLocation = {latitude: picked.lat, longitude: picked.long};
+      this.locationFailure = false;
+    }
+    this.saveScope();
+    // "here" moved: re-measure how far the cities and regions are
+    this.extractCities();
+    this.closeWhere();
+    if (!this.selectedLocation) {
+      // nowhere to search from until the location comes back
+      this.days = [];
+      this.refreshView();
+    }
+    this.setNearbyBeatdowns();
+  }
+
+  /** The rows in the location picker (addresses arrive separately) */
+  private buildWhereSuggestions() {
+    const typed = this.whereQuery.trim();
+    const matches = this.tokenMatcher(typed);
+    // addresses are typed by hand; only offer the ones that came out as "City, ST"
+    const cities = this.cities.filter(city => CITY_AND_STATE.test(city.city));
+    const cityRow = (city: RegionCity): Suggestion =>
+        ({kind: 'city', title: city.city, sub: joinParts(milesAway(city.distance), city.regions.join(', ')), city});
+    const result: Suggestion[] = [];
+
+    if (normalize(typed).length < 2) {
+      result.push({kind: 'me', title: 'Use my device location', sub: ''});
+      // without knowing where you are there's no "closest" to offer
+      if (this.origin) result.push(...cities.slice(0, MAX_NEARBY_CITY_SUGGESTIONS).map(cityRow));
+    } else {
+      // a city of that name first, then cities whose region has it
+      const byName = (city: RegionCity) => matches(normalize(city.city)) ? 0 : 1;
+      result.push(...cities.filter(city => matches(this.cityKey(city)))
+          .sort((a, b) => byName(a) - byName(b))
+          .slice(0, MAX_CITY_SUGGESTIONS)
+          .map(cityRow));
+      this.places.slice(0, MAX_PLACE_SUGGESTIONS).forEach(place => result.push({
+        kind: 'place', title: place.label, sub: place.placeName === place.label ? '' : place.placeName, place,
+      }));
+    }
+
+    this.whereSuggestions = result;
+    this.whereActiveIndex = 0;
   }
 
   /** "charleston sc" and "charleston south carolina" both find "Charleston, SC" */
@@ -966,7 +1029,7 @@ export class NearbyPage implements OnInit, OnDestroy {
 
   /** What to send the address lookup: nothing for a few stray characters or a half-typed ZIP */
   private get placeQuery(): string {
-    const q = this.query.trim();
+    const q = this.whereQuery.trim();
     if (q.length < 3 || (/^\d+$/.test(q) && !ZIP_CODE.test(q))) return '';
     return q;
   }
@@ -982,15 +1045,13 @@ export class NearbyPage implements OnInit, OnDestroy {
     this.placeLookup = lookup.catch(() => [] as GeocodeResult[]).then(places => {
       // typed on since, or closed: this answer is stale
       if (seq !== this.placeSeq) return;
-      const active = this.activeIndex;
+      const active = this.whereActiveIndex;
       // an address with no F3 anywhere near it is only noise
       this.places = places.filter(place => this.hasWorkoutsNear(place));
       this.placesLoading = false;
-      this.buildSuggestions();
-      // rows above the places didn't move; keep an arrow-key choice among them
-      if (this.suggestions[active] && this.suggestions[active].kind !== 'place' && this.suggestions[active].kind !== 'text') {
-        this.activeIndex = active;
-      }
+      this.buildWhereSuggestions();
+      // the cities above the places didn't move; keep an arrow-key choice among them
+      if (this.whereSuggestions[active]?.kind === 'city') this.whereActiveIndex = active;
     });
     return this.placeLookup;
   }
@@ -1241,7 +1302,7 @@ export class NearbyPage implements OnInit, OnDestroy {
 
   /** A city from the "closest cities" list on the empty state */
   selectCity(city: RegionCity) {
-    this.pick({kind: 'city', title: city.city, sub: '', city});
+    this.pickWhere({kind: 'city', title: city.city, sub: '', city});
   }
 
   /** Where the device says you are */
@@ -1260,16 +1321,13 @@ export class NearbyPage implements OnInit, OnDestroy {
     this.setMyLocation();
   }
 
-  /** Remember a picked region or place on this device, for visits where location is off */
+  /** Remember a picked place on this device, for visits where location is off */
   private saveScope() {
     try {
-      if (this.regionFilter && this.selectedLocation) {
-        const {latitude: lat, longitude: long} = this.selectedLocation;
-        localStorage.setItem(SCOPE_KEY, JSON.stringify({region: this.regionFilter, lat, long}));
-      } else if (this.selectedPlace || this.selectedCity) {
-        const place = this.selectedPlace ?? {label: this.selectedCity.city, lat: this.selectedCity.lat, long: this.selectedCity.long};
-        localStorage.setItem(SCOPE_KEY, JSON.stringify({label: place.label, lat: place.lat, long: place.long}));
-      } else if (!this.filterText) {
+      const picked = this.selectedPlace ?? (this.selectedCity && {label: this.selectedCity.city, lat: this.selectedCity.lat, long: this.selectedCity.long});
+      if (picked) {
+        localStorage.setItem(SCOPE_KEY, JSON.stringify({label: picked.label, lat: picked.lat, long: picked.long}));
+      } else {
         localStorage.removeItem(SCOPE_KEY);
       }
     } catch {
@@ -1282,13 +1340,8 @@ export class NearbyPage implements OnInit, OnDestroy {
     try {
       const saved = JSON.parse(localStorage.getItem(SCOPE_KEY) ?? 'null');
       if (!saved || !Number.isFinite(saved.lat) || !Number.isFinite(saved.long)) return false;
-      if (typeof saved.region === 'string') {
-        this.regionFilter = saved.region;
-      } else if (typeof saved.label === 'string') {
-        this.selectedPlace = {label: saved.label, placeName: saved.label, lat: saved.lat, long: saved.long};
-      } else {
-        return false;
-      }
+      if (typeof saved.label !== 'string') return false;
+      this.selectedPlace = {label: saved.label, placeName: saved.label, lat: saved.lat, long: saved.long};
       this.selectedLocation = {latitude: saved.lat, longitude: saved.long};
       this.locationFailure = false;
       this.extractCities();
@@ -1297,11 +1350,6 @@ export class NearbyPage implements OnInit, OnDestroy {
     } catch {
       return false;
     }
-  }
-
-  /** The x in the search box: drop the search and go back to "near me" */
-  clearSearch() {
-    this.pick({kind: 'me', title: '', sub: ''});
   }
 
   /** Above the closest cities, when nothing is within range of you */
