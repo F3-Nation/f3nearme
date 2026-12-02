@@ -5,6 +5,7 @@ import {Subscription} from 'rxjs';
 import {BdMapComponent, MapPin, MapPoint} from 'src/app/components/bd-map/bd-map.component';
 import {openDirections} from 'src/app/util/external-links';
 import {BeatdownService} from '../../services/beatdown.service';
+import {SavedLocationService} from '../../services/saved-location.service';
 import {GeocodeResult, GeocodingService} from '../../services/geocoding.service';
 import {startMinutes} from 'src/app/util/exceptions';
 import {milesBetween} from 'src/app/util/geo';
@@ -131,7 +132,6 @@ const PLACE_MAX_MILES_FROM_A_WORKOUT = 50;
 const PLACE_LOOKUP_LIMIT = 12;
 const CITY_AND_STATE = /^[A-Za-z][A-Za-z .'-]+, [A-Z]{2}$/;
 /** localStorage: the place picked last, for when location is off */
-const SCOPE_KEY = 'f3nearme.findScope';
 const ZIP_CODE = /^\d{5}$/;
 
 /** Lowercase, punctuation to spaces: "Charleston, SC" and "charleston sc" compare equal */
@@ -243,6 +243,8 @@ export class NearbyPage implements OnInit, OnDestroy {
   myLocation: Coords | null = null;
   selectedLocation: Coords | null = null;
   locationFailure = false;
+  /** The device was asked where it is and couldn't or wouldn't say */
+  private deviceLocationOff = false;
   /** The prompt's "Use my device location" button is waiting on the browser */
   locating = false;
   /** ...and the browser said no again */
@@ -259,6 +261,7 @@ export class NearbyPage implements OnInit, OnDestroy {
       private readonly route: ActivatedRoute,
       private readonly router: Router,
       private readonly geocoding: GeocodingService,
+      private readonly savedLocation: SavedLocationService,
   ) {}
 
   ngOnInit() {
@@ -269,6 +272,10 @@ export class NearbyPage implements OnInit, OnDestroy {
         // the map just changed size; frame it for the new shape
         setTimeout(() => this.map?.recenter(), 60);
       }
+    }));
+    // the account held a place picked on another device: use it if we're still asking
+    this.subs.add(this.savedLocation.arrived$.subscribe(() => {
+      if (this.deviceLocationOff && !this.selectedLocation) this.restoreSavedScope();
     }));
     this.setMyLocation();
     this.loadBeatdowns();
@@ -357,6 +364,7 @@ export class NearbyPage implements OnInit, OnDestroy {
     this.myLocation = {latitude, longitude};
     this.locating = false;
     this.locationRetryFailed = false;
+    this.deviceLocationOff = false;
     // a place picked while the browser was still thinking stays picked
     if (!this.explicitScope) this.selectedLocation = {latitude, longitude};
     this.locationFailure = false;
@@ -384,8 +392,12 @@ export class NearbyPage implements OnInit, OnDestroy {
     // asked for by the button on the prompt, and still no luck
     this.locationRetryFailed = this.locating;
     this.locating = false;
-    // a place picked while the browser was still thinking stays picked
-    if (!this.explicitScope) {
+    this.deviceLocationOff = true;
+    // a place picked while the browser was still thinking stays picked, and
+    // now that we know the device won't say where it is, is remembered
+    if (this.explicitScope) {
+      this.saveScope();
+    } else {
       this.locationFailure = true;
       this.selectedLocation = null;
       // rather than guess, ask where to look, unless they told us last time
@@ -1322,35 +1334,28 @@ export class NearbyPage implements OnInit, OnDestroy {
     this.setMyLocation();
   }
 
-  /** Remember a picked place on this device, for visits where location is off */
+  /**
+   * Remember a picked place (on this device and, signed in, in the account)
+   * for people whose device doesn't share its location. When it does, nothing
+   * is kept: the next visit starts from where they actually are.
+   */
   private saveScope() {
-    try {
-      const picked = this.selectedPlace ?? (this.selectedCity && {label: this.selectedCity.city, lat: this.selectedCity.lat, long: this.selectedCity.long});
-      if (picked) {
-        localStorage.setItem(SCOPE_KEY, JSON.stringify({label: picked.label, lat: picked.lat, long: picked.long}));
-      } else {
-        localStorage.removeItem(SCOPE_KEY);
-      }
-    } catch {
-      // private browsing: just don't remember
-    }
+    if (!this.deviceLocationOff) return;
+    const picked = this.selectedPlace ?? (this.selectedCity && {label: this.selectedCity.city, lat: this.selectedCity.lat, long: this.selectedCity.long});
+    if (picked) this.savedLocation.save(picked);
   }
 
   /** Put back the place picked last time; false if there wasn't one */
   private restoreSavedScope(): boolean {
-    try {
-      const saved = JSON.parse(localStorage.getItem(SCOPE_KEY) ?? 'null');
-      if (!saved || !Number.isFinite(saved.lat) || !Number.isFinite(saved.long)) return false;
-      if (typeof saved.label !== 'string') return false;
-      this.selectedPlace = {label: saved.label, placeName: saved.label, lat: saved.lat, long: saved.long};
-      this.selectedLocation = {latitude: saved.lat, longitude: saved.long};
-      this.locationFailure = false;
-      this.extractCities();
-      this.setNearbyBeatdowns();
-      return true;
-    } catch {
-      return false;
-    }
+    const saved = this.savedLocation.current;
+    if (!saved) return false;
+    this.selectedPlace = {label: saved.label, placeName: saved.label, lat: saved.lat, long: saved.long};
+    this.selectedCity = null;
+    this.selectedLocation = {latitude: saved.lat, longitude: saved.long};
+    this.locationFailure = false;
+    this.extractCities();
+    this.setNearbyBeatdowns();
+    return true;
   }
 
   /** Above the closest cities, when nothing is within range of you */

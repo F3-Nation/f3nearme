@@ -30,9 +30,28 @@ service cloud.firestore {
                              && request.resource.data.keys().hasOnly(['trips', 'updatedAt']);
     }
 
+    // A signed-in person's own settings: for now, the place they told the
+    // Find page they are, for devices that don't share their location.
+    match /userProfiles/{uid} {
+      allow get, delete: if request.auth != null && request.auth.uid == uid;
+      allow list: if false;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+                             && request.resource.data.keys().hasOnly(['findLocation'])
+                             && validFindLocation(request.resource.data.findLocation);
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
+  }
+
+  function validFindLocation(d) {
+    return d is map
+        && d.keys().hasOnly(['label', 'lat', 'long', 'savedAt'])
+        && d.label is string && d.label.size() > 0 && d.label.size() <= 200
+        && d.lat is number && d.lat >= -90 && d.lat <= 90
+        && d.long is number && d.long >= -180 && d.long <= 180
+        && d.savedAt is number;
   }
 
   function validSubscription(d) {
