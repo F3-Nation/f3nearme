@@ -1,7 +1,15 @@
 import {NgModule} from '@angular/core';
 import {PreloadAllModules, RouterModule, Routes} from '@angular/router';
 
+import {REGION_PAGES} from './config/region-pages';
+
 const routes: Routes = [
+  // a trial: only the slugs in REGION_PAGES exist, and nothing links to them
+  ...REGION_PAGES.map(page => ({
+    path: page.slug,
+    data: {region: page.slug},
+    loadChildren: () => import('./pages/region/region.module').then(m => m.RegionPageModule),
+  })),
   {
     path: 'workout',
     loadChildren: () => import('./pages/workout/workout.module').then(m => m.WorkoutPageModule)

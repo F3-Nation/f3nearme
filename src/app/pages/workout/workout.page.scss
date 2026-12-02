@@ -502,6 +502,12 @@
     margin: 0;
     overflow-wrap: anywhere;
   }
+
+  .contact {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+  }
 }
 
 .mobile-bar {

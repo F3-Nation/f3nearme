@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { AngularFirestore } from '@angular/fire/compat/firestore';
 import { Observable, from, of } from 'rxjs';
-import { Beatdown } from '../pages/nearby/nearby.page';
+import { Beatdown, RegionContact } from '../pages/nearby/nearby.page';
 import { map, catchError } from 'rxjs/operators';
 import firebase from 'firebase/compat/app';
 import 'firebase/compat/firestore';
@@ -16,6 +16,7 @@ const ALL_JSON_TTL_MS = 5 * 60 * 1000;
 export class BeatdownService {
   private dataUrl = environment.dataUrl;
   private useJsonCache = true; // Serve from the CDN JSON cache; Firestore is only an emergency fallback
+  private regionContacts: Promise<Record<string, RegionContact>> | null = null;
   private allCache: { at: number; data: Promise<Array<Beatdown & { id: string }>> } | null = null;
 
   constructor(private readonly afs: AngularFirestore) {}
@@ -55,6 +56,20 @@ export class BeatdownService {
       });
     }
     return from(this.allCache.data);
+  }
+
+  /**
+   * How to reach each region, by region name: regions.json, downloaded once.
+   * Empty if the file isn't there; contact details are a nicety, never a
+   * reason for a page to fail.
+   */
+  getRegionContacts(): Promise<Record<string, RegionContact>> {
+    if (!this.regionContacts) {
+      this.regionContacts = fetch(`${this.dataUrl}/regions.json`)
+          .then(res => res.ok ? res.json() : {})
+          .catch(() => ({}));
+    }
+    return this.regionContacts;
   }
 
   /**

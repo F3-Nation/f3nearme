@@ -80,6 +80,12 @@ export interface Occurrence {
   timeString: string;
   closed: boolean;
   timeChanged: boolean;
+  /** it meets somewhere other than the usual spot on this date */
+  moved: boolean;
+  /** where it meets on this date: the one-off place if it moved, else the usual */
+  address: string;
+  lat: number;
+  long: number;
   /** the planned Q, where known: the next occurrence, or a published line-up */
   q?: string;
   /** the HC count, only known for the workout's next occurrence */
@@ -91,6 +97,8 @@ export function occurrenceOn(bd: Beatdown, dateISO: string): Occurrence {
   const closed = exception?.status === 'closed';
   const timeChanged = exception?.status === 'different-time' && !!exception.timeString;
   const isNext = bd.nextDate === dateISO && !closed;
+  const moved = !closed && !!exception?.address &&
+      Number.isFinite(exception.lat) && Number.isFinite(exception.long);
   return {
     dateISO,
     bd,
@@ -98,6 +106,10 @@ export function occurrenceOn(bd: Beatdown, dateISO: string): Occurrence {
     timeString: timeChanged ? exception.timeString : bd.timeString,
     closed,
     timeChanged,
+    moved,
+    address: moved ? exception.address : bd.address,
+    lat: moved ? exception.lat : bd.lat,
+    long: moved ? exception.long : bd.long,
     q: closed ? undefined : ((isNext && bd.nextQ) || bd.upcomingQs?.[dateISO] || undefined),
     hc: isNext ? bd.hcCount : undefined,
   };

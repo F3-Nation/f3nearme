@@ -1,0 +1,117 @@
+<ion-header class="ion-no-border">
+  <app-site-header></app-site-header>
+</ion-header>
+
+<ion-content>
+  <div *ngIf="loading" class="spinner-container">
+    <ion-spinner></ion-spinner>
+  </div>
+
+  <div *ngIf="error" class="page-wrap">
+    <div class="empty-box">
+      <h3>Couldn’t load the workouts</h3>
+      <p><a class="btn sm" routerLink="/nearby">Find workouts near you</a></p>
+    </div>
+  </div>
+
+  <main class="page-wrap region" *ngIf="page && !loading && !error">
+    <section class="panel featured intro">
+      <div class="intro-main">
+        <div class="eyebrow accent">F3 region</div>
+        <h1 class="cond">{{ page.title }}</h1>
+        <p class="blurb">{{ page.blurb }}</p>
+        <p class="counts">
+          <strong>{{ workoutCount }}</strong> workout{{ workoutCount === 1 ? '' : 's' }} a week at
+          <strong>{{ locationCount }}</strong> location{{ locationCount === 1 ? '' : 's' }}<ng-container *ngIf="events.length">,
+          and <strong>{{ events.length }}</strong> upcoming event{{ events.length === 1 ? '' : 's' }}</ng-container>
+        </p>
+      </div>
+      <div class="intro-side">
+        <div class="eyebrow">Get in touch</div>
+        <div class="contact">
+          <a class="btn sm" *ngIf="page.email" [href]="'mailto:' + page.email">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+            Email us
+          </a>
+          <a class="btn ghost sm" *ngFor="let link of links" [href]="link.url" target="_blank" rel="noopener">{{ link.label }}</a>
+        </div>
+        <p class="fine">New here? Just show up a few minutes early. No sign-up, no cost.</p>
+      </div>
+    </section>
+
+    <div class="types" role="group" aria-label="Region" *ngIf="filters.length">
+      <button type="button" class="chip" *ngFor="let f of filters" [class.on]="filter === f" (click)="pickFilter(f)">{{ f }}</button>
+    </div>
+
+    <div class="split">
+      <section class="schedule" aria-label="Weekly schedule">
+        <div class="panel events" *ngIf="events.length">
+          <h2 class="cond">Coming up</h2>
+          <a class="item" *ngFor="let e of events" [routerLink]="['/workout', e.bd.id]">
+            <span class="when"><strong>{{ e.when }}</strong> · {{ e.time }}</span>
+            <span class="what">
+              <span class="name">{{ e.bd.name }}</span>
+              <span class="where">{{ e.bd.address }}</span>
+            </span>
+          </a>
+        </div>
+
+        <div class="day" *ngFor="let day of days; trackBy: trackByDay" [class.today]="day.today">
+          <div class="day-head">
+            <h2 class="cond">{{ day.name }}<span class="badge tone-event" *ngIf="day.today">Today</span></h2>
+            <span class="count">{{ day.rows.length }} workout{{ day.rows.length === 1 ? '' : 's' }}</span>
+          </div>
+          <a class="item" *ngFor="let row of day.rows; trackBy: trackByRow" [routerLink]="['/workout', row.bd.id]">
+            <span class="time">
+              <span class="cond start">{{ row.time.start }}</span>
+              <span class="tail" *ngIf="row.time.meridiem">{{ row.time.meridiem }}<ng-container *ngIf="row.time.end"> – {{ row.time.end }}</ng-container></span>
+            </span>
+            <span class="what">
+              <span class="title">
+                <span class="name">{{ row.bd.name }}</span>
+                <span class="badge" [ngClass]="'tone-' + row.tone">{{ row.type }}</span>
+                <span class="badge closed" *ngIf="row.next?.closed">Closed this week</span>
+                <span class="badge flag" *ngIf="row.next?.timeChanged">This week: {{ row.next.timeString }}</span>
+                <span class="badge flag" *ngIf="row.next?.moved">Location change this week</span>
+              </span>
+              <span class="where">{{ row.next?.moved ? row.next.address : row.bd.address }}</span>
+              <span class="sub" *ngIf="filter === 'All' && filters.length">{{ row.bd.region }}</span>
+            </span>
+          </a>
+        </div>
+
+        <div class="empty-box" *ngIf="!days.length && !events.length">
+          <h3>No workouts listed</h3>
+        </div>
+      </section>
+
+      <section class="map" aria-label="Map" *ngIf="pins.length">
+        <app-bd-map
+          [pins]="pins"
+          [selectedId]="selectedPinId"
+          [fitKey]="mapFitKey"
+          [fitCount]="250"
+          (pinSelect)="onPinSelect($event)"
+          (backgroundClick)="clearPin()">
+        </app-bd-map>
+        <div class="map-card" *ngIf="selectedHere.length">
+          <div class="map-card-head">
+            <div>
+              <div class="cond name">{{ selectedHere[0].bd.name }}</div>
+              <div class="where">{{ selectedHere[0].bd.address }}</div>
+            </div>
+            <button type="button" class="icon-btn" (click)="clearPin()" aria-label="Close">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+          <a class="here" *ngFor="let row of selectedHere" [routerLink]="['/workout', row.bd.id]">
+            <span><strong>{{ dayLabel(row) }}</strong> · {{ row.time.start }} {{ row.time.meridiem }}</span>
+            <span class="muted">{{ row.type }}</span>
+          </a>
+        </div>
+      </section>
+    </div>
+
+    <p class="foot"><a routerLink="/nearby">Find workouts near you, anywhere</a></p>
+  </main>
+</ion-content>

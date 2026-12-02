@@ -102,7 +102,7 @@
         <div class="panel" *ngIf="exceptions.length">
           <h2 class="cond">Schedule changes</h2>
           <div class="exception" *ngFor="let ex of exceptions" [class.closed]="ex.exception.status === 'closed'">
-            <ion-icon [name]="ex.exception.status === 'closed' ? 'close-circle-outline' : 'time-outline'" aria-hidden="true"></ion-icon>
+            <ion-icon [name]="ex.exception.status === 'closed' ? 'close-circle-outline' : (ex.exception.status === 'different-place' ? 'location-outline' : 'time-outline')" aria-hidden="true"></ion-icon>
             <div>
               <ng-container *ngIf="ex.exception.status === 'closed'">
                 <div class="ex-title">{{ ex.label }}: Closed</div>
@@ -112,6 +112,13 @@
                 <div class="ex-title">{{ ex.label }}: Time change</div>
                 <div class="ex-sub"><span class="changed-time">{{ ex.exception.timeString }}</span> instead of {{ workout.timeString }}</div>
               </ng-container>
+              <ng-container *ngIf="ex.exception.status === 'different-place'">
+                <div class="ex-title">{{ ex.label }}: Location change</div>
+              </ng-container>
+              <div class="ex-sub" *ngIf="ex.exception.address && ex.exception.status !== 'closed'">
+                Meeting at <a class="changed-time" [href]="placeUrl(ex.exception)" (click)="$event.preventDefault(); openMoved(ex.exception)">{{ ex.exception.address }}</a>
+                instead of the usual spot
+              </div>
             </div>
           </div>
         </div>
@@ -132,12 +139,14 @@
                   <ng-container *ngIf="u.other && u.occ.bd.name !== workout.name"> · {{ u.occ.bd.name }}</ng-container>
                   <span class="badge closed" *ngIf="u.occ.closed">Closed</span>
                   <span class="badge flag" *ngIf="u.occ.timeChanged">Time change</span>
+                  <span class="badge flag" *ngIf="u.occ.moved">Location change</span>
                 </span>
                 <span class="compact-hc"><ng-container *ngIf="u.occ.hc">{{ u.occ.hc }} HC</ng-container></span>
                 <span>
                   <ng-container *ngIf="!u.occ.closed">{{ u.time }}</ng-container>
                   <span class="badge closed" *ngIf="u.occ.closed">Closed</span>
                   <span class="badge flag" *ngIf="u.occ.timeChanged">Time change</span>
+                  <span class="badge flag" *ngIf="u.occ.moved">Moved</span>
                 </span>
                 <span class="what">{{ u.occ.bd.name }}<span class="muted" *ngIf="u.occ.bd.type"> · {{ u.occ.bd.type }}</span></span>
                 <span>{{ u.occ.q || '—' }}</span>
@@ -190,7 +199,12 @@
             <dt>When</dt><dd>{{ whenLabel(workout) }} at {{ workout.timeString }}</dd>
             <dt>Where</dt><dd><a [href]="directionsUrl" (click)="$event.preventDefault(); openDirections()">{{ workout.address }}</a></dd>
             <ng-container *ngIf="workout.notes"><dt>Notes</dt><dd [innerHTML]="workout.notes | linkify"></dd></ng-container>
-            <ng-container *ngIf="workout.website"><dt>Website</dt><dd><a [href]="workout.website" target="_blank" rel="noopener">Visit region website</a></dd></ng-container>
+            <ng-container *ngIf="contactLinks.length">
+              <dt>Contact</dt>
+              <dd class="contact">
+                <a *ngFor="let link of contactLinks" [href]="link.url" target="_blank" rel="noopener">{{ link.label }}</a>
+              </dd>
+            </ng-container>
           </dl>
         </div>
       </div>

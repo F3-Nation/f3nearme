@@ -1,0 +1,347 @@
+.region {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.intro {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px 40px;
+  padding: 28px;
+
+  .intro-main {
+    flex: 1.6 1 420px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 56px;
+    line-height: 1;
+    font-weight: 700;
+  }
+
+  .blurb {
+    margin: 0;
+    max-width: 60ch;
+    font-size: 16px;
+    line-height: 1.5;
+    color: var(--text-2);
+  }
+
+  .counts {
+    margin: 4px 0 0;
+    color: var(--muted);
+
+    strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+  }
+
+  .intro-side {
+    flex: 1 1 280px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .contact {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .fine {
+    margin: 0;
+    font-size: 13px;
+    color: var(--muted);
+  }
+}
+
+.types {
+  align-self: flex-start;
+  display: flex;
+  gap: 4px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: var(--surface-sunken);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 4px;
+}
+
+.split {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+.schedule {
+  flex: 1 1 520px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.day,
+.events {
+  display: flex;
+  flex-direction: column;
+}
+
+.events {
+  padding: 20px 24px 8px;
+
+  h2 {
+    margin: 0 0 4px;
+    font-size: 26px;
+  }
+
+  .when {
+    flex: none;
+    width: 170px;
+    color: var(--muted);
+
+    strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+  }
+}
+
+.day-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-bottom: 6px;
+
+  h2 {
+    margin: 0;
+    font-size: 28px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .count {
+    font-size: 13px;
+    color: var(--muted);
+  }
+}
+
+.item {
+  display: flex;
+  gap: 18px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  color: var(--text);
+  text-decoration: none;
+
+  &:hover .name {
+    color: var(--accent-text);
+  }
+
+  .time {
+    flex: none;
+    width: 76px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .start {
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  .tail {
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .what {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+  }
+
+  .name {
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  .where {
+    font-size: 14px;
+    line-height: 1.4;
+    color: var(--muted);
+  }
+
+  .sub {
+    font-size: 13px;
+    color: var(--dim);
+  }
+}
+
+.map {
+  flex: 1.1 1 440px;
+  min-width: 0;
+  position: sticky;
+  top: 16px;
+  height: calc(100vh - 124px);
+  min-height: 420px;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--surface-sunken);
+  // Leaflet's panes carry z-indexes up to 1000; keep them inside this box
+  isolation: isolate;
+}
+
+.map-card {
+  position: absolute;
+  z-index: 1001;
+  left: 12px;
+  right: 12px;
+  bottom: 24px;
+  max-height: 60%;
+  overflow-y: auto;
+  padding: 16px 18px 8px;
+  border-radius: 16px;
+  background: var(--overlay);
+  border: 1px solid var(--line-3);
+  box-shadow: var(--shadow);
+
+  .map-card-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 8px;
+  }
+
+  .name {
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1.1;
+  }
+
+  .where {
+    font-size: 14px;
+    color: var(--muted);
+  }
+
+  .icon-btn {
+    background: transparent;
+    border-color: transparent;
+  }
+
+  .here {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+    color: var(--text);
+    text-decoration: none;
+    font-size: 15px;
+
+    strong {
+      font-weight: 600;
+    }
+  }
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.foot {
+  margin: 0;
+  text-align: center;
+
+  a {
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+}
+
+// Phones: the map first as a band, then the week
+@media (max-width: 899px) {
+  .region {
+    gap: 18px;
+    padding-top: calc(16px + var(--ion-safe-area-top, 0px));
+  }
+
+  .intro {
+    padding: 20px;
+    gap: 18px;
+
+    h1 {
+      font-size: 42px;
+    }
+
+    .blurb {
+      font-size: 15px;
+    }
+
+    .btn {
+      flex: 1 1 auto;
+    }
+  }
+
+  .split {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 18px;
+  }
+
+  .map {
+    order: -1;
+    position: relative;
+    top: auto;
+    flex: none;
+    height: 340px;
+    min-height: 0;
+    border-radius: 18px;
+  }
+
+  .schedule {
+    flex: none;
+    gap: 22px;
+  }
+
+  .events .when {
+    width: 120px;
+  }
+
+  .item {
+    gap: 14px;
+
+    .time {
+      width: 64px;
+    }
+
+    .start {
+      font-size: 24px;
+    }
+  }
+}

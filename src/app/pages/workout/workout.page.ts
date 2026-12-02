@@ -10,6 +10,7 @@ import { MapPin } from 'src/app/components/bd-map/bd-map.component';
 import { milesBetween } from 'src/app/util/geo';
 import { Occurrence, occurrencesOn, startLabel, TimeParts, timeParts, typeLabel, TypeTone, typeTone, upcomingOccurrences } from 'src/app/util/workouts';
 import { startMinutes } from 'src/app/util/exceptions';
+import { ContactLink, contactLinks } from 'src/app/util/contacts';
 
 /** A line in "Upcoming here": one workout at this location on one date */
 interface UpcomingRow {
@@ -64,6 +65,8 @@ export class WorkoutPage implements OnInit {
   nextLabel = '';
   /** Upcoming closed or time-changed occurrences (next 30 days), labeled like nextLabel */
   exceptions: Array<{label: string; exception: InstanceException}> = [];
+  /** Ways to reach the region: its website and social accounts, where it has listed any */
+  contactLinks: ContactLink[] = [];
 
   type = '';
   tone: TypeTone = 'other';
@@ -143,6 +146,10 @@ export class WorkoutPage implements OnInit {
         this.exceptions = upcomingExceptions(workout, new Date())
           .map(({dateISO, exception}) => ({label: this.getNextLabel(dateISO), exception}));
         this.directionsUrl = directionsWebUrl(workout.lat, workout.long);
+        this.contactLinks = [];
+        void this.beatdownService.getRegionContacts().then(regions => {
+          if (this.workout === workout) this.contactLinks = contactLinks(regions[workout.region], workout.website);
+        });
         this.buildSchedule();
         this.loadRelatedWorkouts();
         this.loadNearby();
@@ -345,6 +352,15 @@ export class WorkoutPage implements OnInit {
     if (this.workout.website) {
       openWebsite(this.workout.website);
     }
+  }
+
+  /** Directions to where a moved date meets */
+  placeUrl(exception: InstanceException): string {
+    return directionsWebUrl(exception.lat, exception.long);
+  }
+
+  openMoved(exception: InstanceException) {
+    openDirections(exception.lat, exception.long);
   }
 
   openDirections() {

@@ -44,8 +44,21 @@ export interface Beatdown {
 }
 
 export interface InstanceException {
-  status: 'closed' | 'different-time';
+  status: 'closed' | 'different-time' | 'different-place';
   timeString?: string;  // the overridden time, different-time only
+  // where it meets on this date, when that isn't the usual spot
+  address?: string;
+  lat?: number;
+  long?: number;
+}
+
+/** How to reach a region: its website and social accounts (regions.json) */
+export interface RegionContact {
+  website?: string;
+  twitter?: string;
+  facebook?: string;
+  instagram?: string;
+  logo?: string;
 }
 
 interface Day {
@@ -155,6 +168,11 @@ const MAX_TYPE_CHIPS = 4;
 const MAX_PINS = 250;
 /** The list and the map sit side by side from this width up */
 const WIDE_SCREEN = '(min-width: 900px)';
+/** How long to wait for a rough location, then for the GPS, before giving up */
+const LOCATION_TIMEOUT_MS = 10 * 1000;
+const LOCATION_RETRY_TIMEOUT_MS = 20 * 1000;
+/** A fix this recent is as good as a new one for finding what's nearby */
+const LOCATION_MAX_AGE_MS = 5 * 60 * 1000;
 /** localStorage: the full map's search controls were folded away */
 const HEADER_COLLAPSED_KEY = 'mapHeaderCollapsed';
 
@@ -265,6 +283,8 @@ export class NearbyPage implements OnInit, OnDestroy {
   locating = false;
   /** ...and the browser said no again */
   locationRetryFailed = false;
+  /** The last failure was a refusal (not a fix that never arrived) */
+  locationDenied = false;
   /** "Use my device location" was picked: if it fails, say so rather than quietly going back */
   private askedForDeviceLocation = false;
   locationHelpLink = this.getLocationHelpLink();
@@ -308,10 +328,11 @@ export class NearbyPage implements OnInit, OnDestroy {
   }
 
   /** The address link: the phone's map app rather than a browser sheet. */
-  openDirections(event: Event, bd: Beatdown) {
+  openDirections(event: Event, row: Row) {
     event.preventDefault();
     event.stopPropagation();
-    openDirections(bd.lat, bd.long);
+    // to where it meets that day, which a one-off move makes somewhere else
+    openDirections(row.occ.lat, row.occ.long);
   }
 
   get filterTooShort(): boolean {
@@ -357,16 +378,26 @@ export class NearbyPage implements OnInit, OnDestroy {
   setMyLocation() {
     try {
       if (navigator.geolocation) {
-        const options = {
-          enableHighAccuracy: true,
-          timeout: 5000,
-          maximumAge: 0
-        };
-        
+        // A rough, recent fix is all "what's near me" needs, and it comes
+        // back fast. Asking for a fresh GPS fix within 5 seconds (as this
+        // used to) regularly timed out on phones, indoors especially, and a
+        // timeout looked the same as being refused: people allowed the
+        // prompt and were still told their location wasn't shared.
         navigator.geolocation.getCurrentPosition(
           this.onGeolocationSuccess.bind(this),
-          this.onGeolocationFailure.bind(this),
-          options
+          (failure) => {
+            if (failure.code === failure.PERMISSION_DENIED) {
+              this.onGeolocationFailure(failure);
+              return;
+            }
+            // no quick answer: wait longer, and let the GPS have a go
+            navigator.geolocation.getCurrentPosition(
+              this.onGeolocationSuccess.bind(this),
+              this.onGeolocationFailure.bind(this),
+              {enableHighAccuracy: true, timeout: LOCATION_RETRY_TIMEOUT_MS, maximumAge: LOCATION_MAX_AGE_MS},
+            );
+          },
+          {enableHighAccuracy: false, timeout: LOCATION_TIMEOUT_MS, maximumAge: LOCATION_MAX_AGE_MS},
         );
       } else {
         this.onGeolocationFailure();
@@ -400,16 +431,8 @@ export class NearbyPage implements OnInit, OnDestroy {
    * Handle being unable to load the user's location
    */
   onGeolocationFailure(failure?: GeolocationPositionError) {
-    if (failure) {
-      switch (failure.code) {
-        case 1: // PERMISSION_DENIED
-          break;
-        case 2: // POSITION_UNAVAILABLE
-          break;
-        case 3: // TIMEOUT
-          break;
-      }
-    }
+    // refused outright, as opposed to allowed but no fix came back in time
+    this.locationDenied = !failure || failure.code === 1;
     this.myLocation = null;
     // asked for by the button on the prompt, and still no luck
     this.locationRetryFailed = this.locating;
@@ -626,15 +649,15 @@ export class NearbyPage implements OnInit, OnDestroy {
     const byLocation = new Map<string, {pin: MapPin; miles: number}>();
     this.rowByPin = new Map<string, Row>();
     const center = this.selectedLocation;
-    const locationOf = (bd: Beatdown) => `${bd.lat},${bd.long}`;
+    const locationOf = (row: Row) => `${row.occ.lat},${row.occ.long}`;
 
     for (const day of this.visibleDays) {
       for (const row of day.rows) {
-        const location = locationOf(row.bd);
+        const location = locationOf(row);
         if (row.occ.closed || byLocation.has(location)) continue;
         byLocation.set(location, {
           pin: this.pinFor(row, false),
-          miles: center ? this.distance(row.bd.lat, row.bd.long, center.latitude, center.longitude) : 0,
+          miles: center ? this.distance(row.occ.lat, row.occ.long, center.latitude, center.longitude) : 0,
         });
         this.rowByPin.set(row.key, row);
       }
@@ -643,7 +666,7 @@ export class NearbyPage implements OnInit, OnDestroy {
     // the selected card takes over the pin at its location
     this.selectedPinId = null;
     if (this.selected && !this.selected.occ.closed) {
-      const entry = byLocation.get(locationOf(this.selected.bd));
+      const entry = byLocation.get(locationOf(this.selected));
       if (entry) {
         this.rowByPin.delete(entry.pin.id);
         entry.pin = this.pinFor(this.selected, true);
@@ -666,8 +689,8 @@ export class NearbyPage implements OnInit, OnDestroy {
     const time = this.dayFilter ? clock : `${row.day.weekdayShort} ${clock}`;
     return {
       id: row.key,
-      lat: row.bd.lat,
-      long: row.bd.long,
+      lat: row.occ.lat,
+      long: row.occ.long,
       label: selected ? `${row.bd.name} · ${time}` : time,
       title: `${row.bd.name}, ${row.day.dateDisplay} ${row.startLabel}`,
       kind: row.bd.date ? 'event' : 'default',
@@ -1416,11 +1439,14 @@ export class NearbyPage implements OnInit, OnDestroy {
   /** The device wouldn't say where it is, so the place picked before is back */
   private async explainNoDeviceLocation() {
     const toast = await this.toastCtrl.create({
-      message: `Your device isn’t sharing its location with this site, so this is still ${this.whereLabel}.`,
+      message: this.locationDenied ?
+          `Your device isn’t sharing its location with this site, so this is still ${this.whereLabel}.` :
+          `Couldn’t get a fix on your location just now, so this is still ${this.whereLabel}. Try again in a moment.`,
       duration: 8000,
       position: 'top',
       buttons: [
-        {text: 'How to fix', handler: () => { window.open(this.locationHelpLink, '_blank', 'noopener'); }},
+        ...(this.locationDenied ?
+            [{text: 'How to fix', handler: () => { window.open(this.locationHelpLink, '_blank', 'noopener'); }}] : []),
         {text: 'OK', role: 'cancel'},
       ],
     });
