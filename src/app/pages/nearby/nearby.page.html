@@ -291,7 +291,6 @@
           [home]="homePoint"
           [ringCenter]="ringCenter"
           [ringMiles]="unbounded ? null : limit"
-          [homeKind]="selectedPlace || selectedCity ? 'place' : 'me'"
           [fitKey]="mapFitKey"
           (pinSelect)="onPinSelect($event)"
           (backgroundClick)="onMapBackgroundClick()">
