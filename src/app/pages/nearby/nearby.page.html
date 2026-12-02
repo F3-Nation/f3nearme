@@ -185,10 +185,6 @@
             Your browser is blocking location for this site.
             <a [href]="locationHelpLink" target="_blank" rel="noopener">How to turn it on</a>
           </p>
-          <p class="locate-estimate" *ngIf="ipEstimate as estimate">
-            Your internet connection suggests {{ estimate }}, which can be a long way off.
-            <button type="button" class="link" (click)="useIpEstimate()">Use {{ estimate }}</button>
-          </p>
         </section>
 
         <div class="empty-box" *ngIf="!selectedLocation && !locationFailure" role="status">

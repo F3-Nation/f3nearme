@@ -76,19 +76,6 @@ interface Coords {
   longitude: number;
 }
 
-interface IPLocation {
-  ip: string;
-  city: string;
-  region: string;
-  country_name: string;
-  country_code: string;
-  postal: string;
-  latitude: number;
-  longitude: number;
-  timezone: string;
-  org: string;
-}
-
 interface RegionCity {
   city: string;
   regions: string[];
@@ -198,7 +185,6 @@ export class NearbyPage implements OnInit, OnDestroy {
   nearbyMap = new Map<string, Beatdown[]>;
   /** Where the next loadOneWeek starts, in days from today (null: from the top) */
   private nextDayOffset: number | null = null;
-  ipLocation: IPLocation | null = null;
 
   days: Day[];
   limit = this.loadLimit();
@@ -356,25 +342,6 @@ export class NearbyPage implements OnInit, OnDestroy {
   }
 
   /**
-   * Fetch IP-based location as a fallback
-   */
-  private async fetchIPLocation() {
-    try {
-      const response = await fetch('https://ipapi.co/json/');
-      const ipLocation = await response.json();
-      // a rate-limited lookup answers with an error body and no coordinates
-      if (!Number.isFinite(ipLocation?.latitude) || !Number.isFinite(ipLocation?.longitude)) {
-        return;
-      }
-      // only an estimate to offer: it can be hundreds of miles off, so the
-      // person chooses whether to use it
-      this.ipLocation = ipLocation;
-    } catch (error) {
-      console.error('Error getting IP location:', error);
-    }
-  }
-
-  /**
    * Handle successfully getting the user's location
    */
   onGeolocationSuccess(position: GeolocationPosition) {
@@ -419,7 +386,6 @@ export class NearbyPage implements OnInit, OnDestroy {
         this.refreshView();
       }
     }
-    if (!this.ipLocation) this.fetchIPLocation();
   }
 
   /**
@@ -1030,7 +996,7 @@ export class NearbyPage implements OnInit, OnDestroy {
         bd => this.distance(bd.lat, bd.long, place.lat, place.long) < PLACE_MAX_MILES_FROM_A_WORKOUT);
   }
 
-  /** Back to "near me": wherever the browser (or failing that, the IP lookup) puts you */
+  /** Back to "near me": wherever the browser puts you */
   private useMyLocation() {
     const known = this.userLocation;
     this.selectedLocation = known ? {...known} : null;
@@ -1273,7 +1239,7 @@ export class NearbyPage implements OnInit, OnDestroy {
     this.pick({kind: 'city', title: city.city, sub: '', city});
   }
 
-  /** Where the device says you are. (The IP estimate is only ever offered, never assumed.) */
+  /** Where the device says you are */
   get userLocation(): Coords | null {
     return this.myLocation;
   }
@@ -1281,21 +1247,6 @@ export class NearbyPage implements OnInit, OnDestroy {
   // -------------------------------------------------------------------------
   // No device location: ask where to look instead of guessing
   // -------------------------------------------------------------------------
-
-  /** "Atlanta, Georgia": where the IP lookup guesses you are, if it answered */
-  get ipEstimate(): string {
-    const ip = this.ipLocation;
-    if (!ip) return '';
-    return [ip.city, ip.region || ip.country_name].filter(Boolean).join(', ');
-  }
-
-  useIpEstimate() {
-    const label = `Near ${this.ipEstimate}`;
-    this.pick({
-      kind: 'place', title: label, sub: '',
-      place: {label, placeName: label, lat: this.ipLocation.latitude, long: this.ipLocation.longitude},
-    });
-  }
 
   /** The prompt's button: ask the browser again (the permission may have changed) */
   retryMyLocation() {
