@@ -3,18 +3,35 @@
 
 name: Deploy to Firebase Hosting on merge
 'on':
+  workflow_dispatch:
   push:
     branches:
       - main
     paths:
       - 'src/**'
+      # these shape what gets built and how hosting serves it
+      - 'firebase.json'
+      - 'ngsw-config.json'
+      - 'angular.json'
+      - 'package.json'
+      - 'package-lock.json'
       - '.github/workflows/firebase-hosting-merge.yml'
+
+# One deploy at a time, in the order they were queued
+concurrency:
+  group: firebase-hosting-live
+  cancel-in-progress: false
 
 jobs:
   build_and_deploy:
     runs-on: ubuntu-latest
     steps:
+      # Always build the tip of the branch, not the commit that triggered the
+      # run. GitHub sometimes starts a run minutes late; built from its own
+      # commit, a late run for an older push would deploy over a newer one.
       - uses: actions/checkout@v2
+        with:
+          ref: ${{ github.ref_name }}
       - name: Install @angular/cli
         run: npm i -D -E @angular/cli --force
       - name: Use coturiv/setup-ionic

@@ -32,7 +32,11 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
+      # the tip of the branch, so a run GitHub starts late can't deploy an
+      # older commit over a newer one
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
 
       - uses: actions/setup-node@v4
         with:
