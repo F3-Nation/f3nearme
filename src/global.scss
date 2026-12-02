@@ -552,10 +552,15 @@ a {
   }
 }
 
-.leaflet-touch .leaflet-bar a {
+// Leaflet squares off the outer corners of a touch screen's zoom buttons, as
+// if the two were one joined bar; ours are separate, so round all four
+.leaflet-touch .leaflet-bar a,
+.leaflet-touch .leaflet-bar a:first-child,
+.leaflet-touch .leaflet-bar a:last-child {
   width: 44px;
   height: 44px;
   line-height: 42px;
+  border-radius: 12px;
 }
 
 .leaflet-top.leaflet-right .leaflet-control {
