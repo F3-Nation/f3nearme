@@ -71,6 +71,8 @@ export class BdMapComponent implements AfterViewInit, OnChanges, OnDestroy {
   @Input() zoom = 15;
 
   @Output() pinSelect = new EventEmitter<string>();
+  /** A tap on the map itself, not on a pin */
+  @Output() backgroundClick = new EventEmitter<void>();
 
   @ViewChild('host', {static: true}) host: ElementRef<HTMLDivElement>;
 
@@ -104,6 +106,9 @@ export class BdMapComponent implements AfterViewInit, OnChanges, OnDestroy {
         L.control.zoom({position: 'topright'}).addTo(this.map);
       }
       this.map.setView([39.5, -98.35], 4);
+      this.map.on('click', () => {
+        if (this.backgroundClick.observers.length) {this.zone.run(() => this.backgroundClick.emit());}
+      });
 
       this.sync();
       this.resizeObserver = new ResizeObserver(() => this.onResize());
@@ -127,6 +132,24 @@ export class BdMapComponent implements AfterViewInit, OnChanges, OnDestroy {
   recenter() {
     this.fitPending = true;
     this.zone.runOutsideAngular(() => this.fit());
+  }
+
+  /**
+   * Keep the selected pin clear of whatever the parent has laid over the map:
+   * `coverTop` / `coverBottom` are how many pixels of each edge are hidden.
+   */
+  reveal(coverTop = 0, coverBottom = 0) {
+    const marker = this.selectedId ? this.markers.get(this.selectedId)?.marker : null;
+    if (!marker || !this.map) {return;}
+    this.zone.runOutsideAngular(() => {
+      const size = this.map.getSize();
+      const at = this.map.latLngToContainerPoint(marker.getLatLng());
+      const bottom = size.y - coverBottom;
+      // the pin's label sits above its point, and is roughly this big
+      const clear = at.x > 70 && at.x < size.x - 70 && at.y > coverTop + 50 && at.y < bottom - 12;
+      if (clear || bottom - coverTop < 80) {return;}
+      this.map.panBy([at.x - size.x / 2, at.y - (coverTop + (bottom - coverTop) * 0.6)]);
+    });
   }
 
   private onResize() {

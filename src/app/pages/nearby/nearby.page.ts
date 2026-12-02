@@ -155,6 +155,16 @@ const MAX_TYPE_CHIPS = 4;
 const MAX_PINS = 250;
 /** The list and the map sit side by side from this width up */
 const WIDE_SCREEN = '(min-width: 900px)';
+/** localStorage: the full map's search controls were folded away */
+const HEADER_COLLAPSED_KEY = 'mapHeaderCollapsed';
+
+const loadHeaderCollapsed = (): boolean => {
+  try {
+    return localStorage.getItem(HEADER_COLLAPSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
 
 const DAYS = [
   'sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'
@@ -183,6 +193,7 @@ export class NearbyPage implements OnInit, OnDestroy {
   @ViewChild(BdMapComponent) map?: BdMapComponent;
   @ViewChild(IonContent) content?: IonContent;
   @ViewChild('searchInput') searchInput?: ElementRef<HTMLInputElement>;
+  @ViewChild('mapCard') mapCard?: ElementRef<HTMLElement>;
 
   allBDs: Beatdown[];
   nearbyMap = new Map<string, Beatdown[]>;
@@ -237,6 +248,10 @@ export class NearbyPage implements OnInit, OnDestroy {
   mapFitKey = '';
   /** Phones only: the map fills the screen (the Map tab, or "Full map") */
   mapOpen = false;
+  /** The map's card was closed: don't pick another workout until a pin or card is tapped */
+  private cardDismissed = false;
+  /** Phones, full map: the search controls are folded away to give the map the room */
+  headerCollapsed = loadHeaderCollapsed();
 
   private rowByPin = new Map<string, Row>();
   private readonly subs = new Subscription();
@@ -587,7 +602,9 @@ export class NearbyPage implements OnInit, OnDestroy {
     // cards are rebuilt on every search, so re-find the selected one by key
     const rows = this.visibleDays.reduce((all, d) => all.concat(d.rows), [] as Row[]);
     const previous = this.selected?.key;
-    this.selected = rows.find(row => row.key === previous) ?? open(rows) ?? null;
+    // a phone's map starts clear: its card only comes up for a tapped pin
+    const pickOne = !this.cardDismissed && window.matchMedia(WIDE_SCREEN).matches;
+    this.selected = rows.find(row => row.key === previous) ?? (pickOne ? open(rows) : null) ?? null;
 
     this.buildPins();
   }
@@ -702,13 +719,48 @@ export class NearbyPage implements OnInit, OnDestroy {
     if (!row) return;
     this.select(row);
     setTimeout(() => {
-      document.getElementById(`card-${row.key}`)?.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+      if (window.matchMedia(WIDE_SCREEN).matches) {
+        document.getElementById(`card-${row.key}`)?.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+      } else {
+        // the card covers the bottom of a phone's map; slide the pin out from under it
+        const card = this.mapCard?.nativeElement;
+        const map = card?.parentElement;
+        if (card && map) this.map?.reveal(60, map.clientHeight - card.offsetTop);
+      }
     });
   }
 
   private select(row: Row) {
     this.selected = row;
+    this.cardDismissed = false;
     this.buildPins();
+  }
+
+  /** The card's X: clear the map until another pin is tapped */
+  dismissCard() {
+    this.selected = null;
+    this.cardDismissed = true;
+    this.buildPins();
+  }
+
+  /** A tap on the bare map closes a phone's card, as it would a popup */
+  onMapBackgroundClick() {
+    if (this.selected && !window.matchMedia(WIDE_SCREEN).matches) this.dismissCard();
+  }
+
+  /** Phones, full map: fold the search controls away, or bring them back */
+  toggleHeader() {
+    this.headerCollapsed = !this.headerCollapsed;
+    try {
+      localStorage.setItem(HEADER_COLLAPSED_KEY, this.headerCollapsed ? '1' : '0');
+    } catch {
+      // private browsing: it just won't be remembered
+    }
+  }
+
+  /** What the folded-away controls are set to: "Charleston · within 30 mi" */
+  get scopeSummary(): string {
+    return joinParts(this.whereLabel, this.unbounded ? '' : `within ${this.limit} mi`, this.searchLabel);
   }
 
   /** Phones: open the map full screen, or go back to the list */

@@ -731,6 +731,20 @@ button.link {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+
+  .more {
+    display: none;
+  }
+
+  .card-close {
+    background: transparent;
+  }
+}
+
+// phones, full map only
+.collapse-btn,
+.header-summary {
+  display: none;
 }
 
 // ---------------------------------------------------------------------------
@@ -1046,17 +1060,145 @@ button.link {
         display: none;
       }
 
+      // a sheet for the tapped pin: room for the details, and an X to put it away
       .map-card {
-        left: 12px;
-        right: 12px;
-        padding: 14px 16px;
+        left: 10px;
+        right: 10px;
+        bottom: calc(22px + var(--ion-safe-area-bottom, 0px));
+        max-height: calc(100% - 96px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 18px;
+        border-radius: 20px;
+        gap: 14px 10px;
+
+        .info {
+          flex-basis: 100%;
+          // clear of the X
+          padding-right: 44px;
+        }
 
         .name {
-          font-size: 24px;
+          font-size: 32px;
+          margin-top: 4px;
+        }
+
+        // said again, in full, just below
+        .sub {
+          display: none;
+        }
+
+        .more {
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+          margin-top: 10px;
+          // the X only needs clearing beside the name
+          margin-right: -44px;
+        }
+
+        .tags {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 6px;
+        }
+
+        .facts {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 4px 16px;
+          font-size: 15px;
+          color: var(--muted);
+
+          strong {
+            color: var(--text);
+            font-weight: 600;
+          }
+        }
+
+        .address {
+          font-size: 15px;
+          line-height: 1.4;
+        }
+
+        .notes {
+          font-size: 14px;
+          line-height: 1.45;
+          color: var(--muted);
+          display: -webkit-box;
+          -webkit-box-orient: vertical;
+          -webkit-line-clamp: 3;
+          overflow: hidden;
         }
 
         .btn {
           flex: 1;
+          height: 48px;
+          font-size: 15px;
+        }
+
+        .card-close {
+          position: absolute;
+          top: 10px;
+          right: 10px;
+          border-color: transparent;
+        }
+      }
+    }
+  }
+
+  // the full map's header: an arrow folds it down to a single line
+  ion-header.map-open {
+    .pill.radius {
+      padding: 0 12px;
+    }
+
+    .collapse-btn {
+      display: inline-flex;
+      border-radius: 14px;
+    }
+
+    &.collapsed {
+      app-site-header {
+        display: none;
+      }
+
+      .header-summary {
+        all: unset;
+        box-sizing: border-box;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        min-height: 44px;
+        padding: 0 18px;
+        padding-top: var(--ion-safe-area-top, 0px);
+        background: var(--bg);
+        border-bottom: 1px solid var(--line-soft);
+        color: var(--muted);
+        font: 600 14px var(--ion-font-family);
+        cursor: pointer;
+
+        &:focus-visible {
+          outline: 2px solid var(--accent);
+          outline-offset: -2px;
+        }
+
+        svg {
+          flex: none;
+        }
+
+        .pin-icon {
+          color: var(--accent-text);
+        }
+
+        .summary-text {
+          flex: 1;
+          min-width: 0;
+          color: var(--text);
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
         }
       }
     }
