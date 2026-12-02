@@ -358,6 +358,50 @@ button.link {
   }
 }
 
+// Desktop: the bar keeps one shape whatever the pills say. Left to wrap, it
+// flipped between one row and two as the day names or the picked type
+// changed how wide the pills were.
+@media (min-width: 900px) {
+  .filters {
+    flex-wrap: nowrap;
+
+    .days {
+      flex: 1 1 auto;
+      min-width: 0;
+      flex-wrap: nowrap;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+
+      &::-webkit-scrollbar {
+        display: none;
+      }
+    }
+
+    .pill {
+      height: 36px;
+      padding: 0 13px;
+      gap: 6px;
+    }
+
+    .types {
+      flex: none;
+      flex-wrap: nowrap;
+    }
+  }
+}
+
+// Not wide enough for both on one row: always two rows, never sometimes
+@media (min-width: 900px) and (max-width: 1279px) {
+  .filters {
+    flex-wrap: wrap;
+
+    .days {
+      flex-basis: 100%;
+    }
+  }
+}
+
 .split {
   display: flex;
   gap: 24px;
