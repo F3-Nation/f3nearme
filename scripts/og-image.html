@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<!--
+  Source for the link-preview image (src/assets/og-image.png, 1200x630).
+  Re-render after editing with:  npm run og-image
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1200px; height: 630px; overflow: hidden; }
+  body {
+    position: relative;
+    background: #0b0e13;
+    color: #eceef1;
+    font-family: 'Inter', sans-serif;
+  }
+
+  /* the map, fading out towards the copy */
+  .map { position: absolute; inset: 0; }
+  .fade {
+    position: absolute; inset: 0;
+    background:
+      linear-gradient(90deg, #0b0e13 0%, #0b0e13 40%, rgba(11, 14, 19, 0.8) 52%, rgba(11, 14, 19, 0) 72%),
+      linear-gradient(0deg, rgba(11, 14, 19, 0.6) 0%, rgba(11, 14, 19, 0) 12%),
+      linear-gradient(180deg, rgba(11, 14, 19, 0.7) 0%, rgba(11, 14, 19, 0) 18%);
+  }
+  .glow {
+    position: absolute; left: 700px; top: 110px; width: 520px; height: 520px;
+    background: radial-gradient(closest-side, rgba(255, 122, 61, 0.22), rgba(255, 122, 61, 0));
+  }
+
+  .copy { position: absolute; left: 72px; top: 64px; bottom: 60px; width: 700px; display: flex; flex-direction: column; }
+  .brand { display: flex; align-items: center; gap: 16px; }
+  .wordmark { font: 700 40px 'Barlow Condensed', sans-serif; letter-spacing: 0.04em; }
+  h1 {
+    margin-top: 70px;
+    font: 700 112px/0.94 'Barlow Condensed', sans-serif;
+    white-space: nowrap;
+    text-transform: uppercase;
+  }
+  h1 em { font-style: normal; color: #ff7a3d; }
+  .sub { margin-top: 28px; font: 500 30px/1.35 'Inter', sans-serif; color: #9ba5b1; }
+  .sub b { color: #eceef1; font-weight: 600; }
+  .url {
+    margin-top: auto; align-self: flex-start;
+    padding: 12px 22px; border-radius: 999px;
+    background: #131820; border: 1.5px solid #222a35;
+    font: 600 26px 'Inter', sans-serif; color: #eceef1;
+  }
+
+  /* the workout the big pin points at */
+  .card {
+    position: absolute; left: 812px; top: 136px; width: 316px;
+    padding: 18px 20px; border-radius: 18px;
+    background: #131820; border: 1.5px solid #222a35;
+    box-shadow: 0 24px 48px rgba(0, 0, 0, 0.5);
+  }
+  .card .when { font: 600 17px 'Inter', sans-serif; letter-spacing: 0.06em; text-transform: uppercase; color: #ff7a3d; }
+  .card .name { margin-top: 4px; font: 700 38px/1.05 'Barlow Condensed', sans-serif; letter-spacing: 0.01em; text-transform: uppercase; }
+  .card .meta { margin-top: 8px; display: flex; gap: 8px; }
+  .chip { padding: 5px 11px; border-radius: 999px; background: #1e2631; font: 600 17px 'Inter', sans-serif; color: #c5ccd5; }
+</style>
+</head>
+<body>
+  <svg class="map" viewBox="0 0 1200 630" fill="none">
+    <!-- blocks -->
+    <g fill="#121821">
+      <path d="M640 0h170l-40 150-150 30z"/>
+      <path d="M860 30l190-30h150v120l-300 70z"/>
+      <path d="M620 230l140-30 30 190-150 40z"/>
+      <path d="M840 240l330-80 30 10v200l-320 60z"/>
+      <path d="M660 480l150-40 40 190H640z"/>
+      <path d="M900 480l300-60v210H930z"/>
+    </g>
+    <!-- park + water -->
+    <path d="M1010 255l130-32 22 150-128 26z" fill="#172a1c"/>
+    <path d="M560 630c60-90 40-170 110-240s60-150 20-230S700 40 760 0" stroke="#13263d" stroke-width="34" stroke-linecap="round"/>
+    <!-- streets -->
+    <g stroke="#27313e" stroke-width="7" stroke-linecap="round">
+      <path d="M600 190l600-145"/>
+      <path d="M600 440l600-130"/>
+      <path d="M820 0l110 630"/>
+      <path d="M1060 0l80 630"/>
+    </g>
+    <g stroke="#1e2631" stroke-width="4" stroke-linecap="round">
+      <path d="M600 320l600-140"/>
+      <path d="M620 560l580-120"/>
+      <path d="M700 0l90 630"/>
+      <path d="M950 0l95 630"/>
+      <path d="M1170 0l30 240"/>
+    </g>
+    <!-- a route to the workout -->
+    <path d="M748 566l-21-126 142-31 20 112" stroke="#ff7a3d" stroke-opacity="0.8" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 13"/>
+    <circle cx="748" cy="566" r="11" fill="#6cc4ff" stroke="#0b0e13" stroke-width="4"/>
+    <circle cx="748" cy="566" r="24" fill="#6cc4ff" fill-opacity="0.16"/>
+
+    <!-- other workouts -->
+    <g fill="#ff7a3d" fill-opacity="0.9" stroke="#0b0e13" stroke-width="3">
+      <circle cx="1098" cy="96" r="11"/>
+      <circle cx="1128" cy="500" r="11"/>
+      <circle cx="1000" cy="560" r="11"/>
+      <circle cx="902" cy="72" r="11"/>
+    </g>
+
+    <!-- the workout: a pin carrying the flag mark -->
+    <ellipse cx="889" cy="524" rx="26" ry="8" fill="#000" fill-opacity="0.45"/>
+    <path d="M889 520c-34-44-58-72-58-104a58 58 0 0 1 116 0c0 32-24 60-58 104z" fill="#ff7a3d"/>
+    <path d="M876 446v-58l40 14.5-40 14.500" stroke="#1b0d04" stroke-width="8.5" stroke-linejoin="round" stroke-linecap="round"/>
+  </svg>
+  <div class="glow"></div>
+  <div class="fade"></div>
+
+  <div class="card">
+    <div class="when">Tomorrow · 5:30 AM</div>
+    <div class="name">The Proving Ground</div>
+    <div class="meta"><span class="chip">Bootcamp</span><span class="chip">0.8 mi</span></div>
+  </div>
+
+  <div class="copy">
+    <div class="brand">
+      <svg width="52" height="52" viewBox="0 0 30 30" aria-hidden="true">
+        <rect width="30" height="30" rx="8" fill="#FF7A3D"/>
+        <path d="M10 23V7l11 4-11 4" fill="none" stroke="#1B0D04" stroke-width="2.4" stroke-linejoin="round"/>
+      </svg>
+      <span class="wordmark">F3 NEAR ME</span>
+    </div>
+    <h1>Find a workout<br><em>near you.</em></h1>
+    <p class="sub">Free, peer-led outdoor workouts for men.<br><b>At home or downrange.</b></p>
+    <div class="url">f3near.me</div>
+  </div>
+</body>
+</html>
