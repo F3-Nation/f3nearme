@@ -877,7 +877,8 @@ export class NearbyPage implements OnInit, OnDestroy {
       workouts.slice(0, MAX_WORKOUT_SUGGESTIONS).forEach(bd => result.push({
         kind: 'workout',
         title: bd.name,
-        sub: joinParts(bd.date ? 'One-time event' : typeLabel(bd.type), bd.region, bd.address ? this.extractCity(bd.address) : ''),
+        // how far, first: a same-named workout several states away should look it
+        sub: joinParts(this.origin ? milesAway(bd.milesFromMe) : '', bd.date ? 'One-time event' : typeLabel(bd.type), bd.region, bd.address ? this.extractCity(bd.address) : ''),
         bd,
       }));
     }
