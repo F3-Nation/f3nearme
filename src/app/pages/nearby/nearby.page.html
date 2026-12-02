@@ -107,6 +107,27 @@
       </div>
     </div>
 
+    <!-- no device location: ask where they are (on the list and the full map alike) rather than guess -->
+    <section class="locate panel" *ngIf="!selectedLocation && locationFailure" aria-labelledby="locate-title">
+      <div class="eyebrow accent">Location needed</div>
+      <h2 class="cond" id="locate-title">Where are you?</h2>
+      <p>We can’t see your location. Share it, or enter the city or ZIP code you’re in. Distances are measured from there.</p>
+      <div class="locate-actions">
+        <button type="button" class="btn" (click)="focusSearch()">Enter a city or ZIP</button>
+        <button type="button" class="btn ghost" (click)="retryMyLocation()" [disabled]="locating">
+          {{ locating ? 'Checking…' : 'Use my device location' }}
+        </button>
+      </div>
+      <p class="locate-help" *ngIf="locationRetryFailed" role="status">
+        Your browser is blocking location for this site.
+        <a [href]="locationHelpLink" target="_blank" rel="noopener">How to turn it on</a>
+      </p>
+    </section>
+
+    <div class="empty-box finding" *ngIf="!selectedLocation && !locationFailure" role="status">
+      <h3>Finding your location…</h3>
+    </div>
+
     <div class="split">
       <section class="list" aria-label="Workouts">
         <p class="results-for" *ngIf="unbounded && !filterTooShort">
@@ -170,29 +191,8 @@
           </p>
         </div>
 
-        <!-- no device location: ask where to look rather than guess -->
-        <section class="locate panel" *ngIf="!selectedLocation && locationFailure" aria-labelledby="locate-title">
-          <div class="eyebrow accent">Location needed</div>
-          <h2 class="cond" id="locate-title">Where are you looking?</h2>
-          <p>We can’t see your location, so tell us where to look. Type a city, ZIP code or region, or share your device’s location.</p>
-          <div class="locate-actions">
-            <button type="button" class="btn" (click)="focusSearch()">Enter a city or ZIP</button>
-            <button type="button" class="btn ghost" (click)="retryMyLocation()" [disabled]="locating">
-              {{ locating ? 'Checking…' : 'Use my device location' }}
-            </button>
-          </div>
-          <p class="locate-help" *ngIf="locationRetryFailed" role="status">
-            Your browser is blocking location for this site.
-            <a [href]="locationHelpLink" target="_blank" rel="noopener">How to turn it on</a>
-          </p>
-        </section>
-
-        <div class="empty-box" *ngIf="!selectedLocation && !locationFailure" role="status">
-          <h3>Finding your location…</h3>
-        </div>
-
         <!-- Show approximate location message if available -->
-        <div *ngIf="(!days || days?.length === 0) && userLocation" class="suggest">
+        <div *ngIf="(!days || days?.length === 0) && origin && !unbounded" class="suggest">
           <p>{{ approximateLocationMessage }}</p>
 
           <!-- Show nearby cities -->
@@ -214,7 +214,7 @@
           [home]="homePoint"
           [ringCenter]="ringCenter"
           [ringMiles]="unbounded ? null : limit"
-          [homeKind]="selectedPlace ? 'stay' : 'me'"
+          [homeKind]="selectedPlace || selectedCity ? 'stay' : 'me'"
           [fitKey]="mapFitKey"
           (pinSelect)="onPinSelect($event)">
         </app-bd-map>

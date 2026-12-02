@@ -927,6 +927,12 @@ button.link {
       display: none;
     }
 
+    // nothing to map until we know where: the prompt has the page
+    .locate,
+    .finding {
+      margin: 18px;
+    }
+
     .map {
       flex: 1;
       height: auto;

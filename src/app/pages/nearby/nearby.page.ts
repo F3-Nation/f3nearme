@@ -728,12 +728,11 @@ export class NearbyPage implements OnInit, OnDestroy {
     return this.unbounded || !!this.selectedPlace || !!this.selectedCity;
   }
 
-  /** Where distances are measured from: the searched address, else you */
+  /** Where distances are measured from: the place you picked, else the device's location */
   get origin(): Coords | null {
-    if (this.selectedPlace) {
-      return {latitude: this.selectedPlace.lat, longitude: this.selectedPlace.long};
-    }
-    return this.userLocation;
+    // a city, address or ZIP you picked is where you are, as far as distances go
+    const picked = this.selectedPlace ?? this.selectedCity;
+    return picked ? {latitude: picked.lat, longitude: picked.long} : this.userLocation;
   }
 
   // -------------------------------------------------------------------------
@@ -864,6 +863,8 @@ export class NearbyPage implements OnInit, OnDestroy {
     }
     if (choice.kind !== 'me') this.locationFailure = false;
     this.saveScope();
+    // "here" may have moved: re-measure how far the cities and regions are
+    this.extractCities();
     this.searchInput?.nativeElement.blur();
     this.closeSearch();
     if (!this.selectedLocation) {
@@ -888,7 +889,7 @@ export class NearbyPage implements OnInit, OnDestroy {
     if (text.length < 2) {
       result.push({kind: 'me', title: 'Use my location', sub: this.myLocation ? '' : 'Asks your browser where you are'});
       // without knowing where you are there's no "closest" to offer
-      const nearest = this.userLocation ? cities.slice(0, MAX_NEARBY_CITY_SUGGESTIONS) : [];
+      const nearest = this.origin ? cities.slice(0, MAX_NEARBY_CITY_SUGGESTIONS) : [];
       for (const city of nearest) {
         result.push({kind: 'city', title: city.city, sub: join(miles(city.distance), city.regions.join(', ')), city});
       }
@@ -902,7 +903,10 @@ export class NearbyPage implements OnInit, OnDestroy {
             region,
           }));
 
+      // a city of that name first, then cities whose region has it
+      const byName = (city: RegionCity) => matches(normalize(city.city)) ? 0 : 1;
       cities.filter(city => matches(this.cityKey(city)))
+          .sort((a, b) => byName(a) - byName(b))
           .slice(0, MAX_CITY_SUGGESTIONS)
           .forEach(city => result.push({
             kind: 'city', title: city.city, sub: join(miles(city.distance), city.regions.join(', ')), city,
@@ -1174,7 +1178,8 @@ export class NearbyPage implements OnInit, OnDestroy {
     if (!this.allBDs) return;
 
     const cityMap = new Map<string, RegionCity>();
-    const userLoc = this.userLocation;
+    // distances to cities and regions run from wherever "here" currently is
+    const userLoc = this.origin;
     
     this.allBDs.forEach(bd => {
       const city = this.extractCity(bd.address);
@@ -1286,6 +1291,7 @@ export class NearbyPage implements OnInit, OnDestroy {
       }
       this.selectedLocation = {latitude: saved.lat, longitude: saved.long};
       this.locationFailure = false;
+      this.extractCities();
       this.setNearbyBeatdowns();
       return true;
     } catch {
@@ -1300,6 +1306,6 @@ export class NearbyPage implements OnInit, OnDestroy {
 
   /** Above the closest cities, when nothing is within range of you */
   get approximateLocationMessage(): string {
-    return this.userLocation ? 'Here are some of the closest cities where you can find F3 workouts:' : '';
+    return this.origin ? 'Here are some of the closest cities where you can find F3 workouts:' : '';
   }
 }
