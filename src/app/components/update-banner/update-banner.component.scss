@@ -9,6 +9,8 @@
   gap: 10px;
   // sits at the very top of the installed app, under the status bar
   padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px 16px;
+  padding-left: max(16px, calc(env(safe-area-inset-left, 0px) + 12px));
+  padding-right: max(12px, calc(env(safe-area-inset-right, 0px) + 12px));
   background: var(--ion-color-primary, #3880ff);
   color: var(--ion-color-primary-contrast, #fff);
   font-size: 14px;

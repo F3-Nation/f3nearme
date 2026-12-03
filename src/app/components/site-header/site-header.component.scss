@@ -12,6 +12,11 @@
   max-width: 1440px;
   margin: 0 auto;
   padding: 14px 32px;
+  // clear of a camera or system controls cut into either side of the screen
+  // (a phone on its side, a fold-out's corner): at least the usual gutter,
+  // more when the device says its safe area starts further in
+  padding-left: max(32px, calc(var(--ion-safe-area-left, 0px) + 12px));
+  padding-right: max(32px, calc(var(--ion-safe-area-right, 0px) + 12px));
   // as tall as the Find page's search row, so the bar doesn't jump between tabs
   min-height: 75px;
   display: flex;
@@ -107,6 +112,8 @@ nav {
 
   .inner {
     padding: 10px 18px;
+    padding-left: max(18px, calc(var(--ion-safe-area-left, 0px) + 12px));
+    padding-right: max(18px, calc(var(--ion-safe-area-right, 0px) + 12px));
     min-height: 0;
   }
 

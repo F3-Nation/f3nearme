@@ -1269,6 +1269,8 @@ button.link {
         width: 100%;
         min-height: 44px;
         padding: 0 18px;
+        padding-left: max(18px, calc(var(--ion-safe-area-left, 0px) + 12px));
+        padding-right: max(18px, calc(var(--ion-safe-area-right, 0px) + 12px));
         padding-top: var(--ion-safe-area-top, 0px);
         background: var(--bg);
         border-bottom: 1px solid var(--line-soft);
