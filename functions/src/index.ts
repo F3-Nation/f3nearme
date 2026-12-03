@@ -1147,6 +1147,11 @@ async function fetchAllBeatdownsFromApi(): Promise<{
 // So we sweep the regions for Qs, then fetch attendance only for imminent
 // instances that have a Q assigned — in practice HCs without an assigned Q
 // are vanishingly rare. That keeps the sweep to ~2200 rate-paced calls.
+//
+// The same schedules carry the one-time events (convergences, CSAUPs...):
+// instances with no seriesId. Those are keyed by instance id, which is the
+// eventId buildOneTimeBeatdowns gives them. There are few of them and PAX
+// commit to them well ahead, so their HCs are fetched two weeks out, Q or no.
 // The result is cached in Cloud Storage so webhook-triggered cache
 // regenerations reuse it; only the hourly scheduled run refreshes it.
 // ---------------------------------------------------------------------------
@@ -1169,6 +1174,12 @@ interface QHcInfo {
   upcomingQs?: Record<string, string>;
 }
 
+/** What a sweep finds: series by event id, one-time events by instance id */
+interface QHcEnrichment {
+  series: Record<string, QHcInfo>;
+  instances: Record<string, QHcInfo>;
+}
+
 const QHC_CACHE_FILE = `${DATA_PREFIX}/qhc-cache.json`;
 const QHC_CACHE_MAX_AGE_MS = 50 * 60 * 1000; // hourly job refreshes; anything younger is reused
 const QHC_CONCURRENCY = 4;
@@ -1182,6 +1193,10 @@ const QHC_HC_WINDOW_DAYS = 1; // HC counts only matter for today/tomorrow instan
 // the schedules the sweep already downloads, so they cost no extra API calls.
 const QHC_UPCOMING_Q_DAYS = 14;
 const QHC_MAX_ATTENDANCE_CALLS = 2000;
+// The schedule endpoint returns 45 instances unless asked for more, which is
+// under a week for a big region: its later Qs and one-time events were cut off.
+// 200 covers the two weeks the app shows for the busiest regions (~11 a day).
+const QHC_SCHEDULE_LIMIT = 200;
 
 async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const results: R[] = new Array(items.length);
@@ -1206,7 +1221,7 @@ function plannedQNames(ev: CalendarScheduleEvent): string {
  * Sweep every region's calendar schedule and build a map of
  * eventId (series) -> next occurrence's date, planned Q, and HC count.
  */
-async function buildQHcEnrichment(): Promise<Record<string, QHcInfo>> {
+async function buildQHcEnrichment(): Promise<QHcEnrichment> {
   const startTime = Date.now();
   const regionsResponse = await fetchWithRetry(`${API_BASE_URL}/v1/map/location/regions`);
   const regions: Array<{ id: number }> = regionsResponse.regions ?? [];
@@ -1216,7 +1231,7 @@ async function buildQHcEnrichment(): Promise<Record<string, QHcInfo>> {
   const regionEvents = await mapWithConcurrency(regions, QHC_CONCURRENCY, async (region) => {
     try {
       const res = await fetchWithRetry(
-        `${API_BASE_URL}/v1/event-instance/calendar-home-schedule?userId=0&regionOrgId=${region.id}`);
+        `${API_BASE_URL}/v1/event-instance/calendar-home-schedule?userId=0&regionOrgId=${region.id}&limit=${QHC_SCHEDULE_LIMIT}`);
       return (res.events ?? []) as CalendarScheduleEvent[];
     } catch (error) {
       regionFailures++;
@@ -1231,10 +1246,16 @@ async function buildQHcEnrichment(): Promise<Record<string, QHcInfo>> {
   const qsBySeries = new Map<number, Record<string, string>>();
   const upcomingQEnd = new Date(Date.now() + QHC_UPCOMING_Q_DAYS * 24 * 60 * 60 * 1000)
     .toISOString().slice(0, 10);
+  // One-time events, by instance id
+  const standalone = new Map<number, CalendarScheduleEvent>();
   for (const ev of regionEvents.flat()) {
-    if (!ev.seriesId || !ev.startDate) continue;
+    if (!ev.startDate) continue;
     // A closed occurrence isn't the next workout; the one after it is
     if (ev.seriesException === 'closed') continue;
+    if (!ev.seriesId) {
+      standalone.set(ev.id, ev);
+      continue;
+    }
     const q = plannedQNames(ev);
     if (q && ev.startDate <= upcomingQEnd) {
       qsBySeries.set(ev.seriesId, { ...qsBySeries.get(ev.seriesId), [ev.startDate]: q });
@@ -1250,30 +1271,50 @@ async function buildQHcEnrichment(): Promise<Record<string, QHcInfo>> {
   const enrichment: Record<string, QHcInfo> = {};
   const hcWindowEnd = new Date(Date.now() + QHC_HC_WINDOW_DAYS * 24 * 60 * 60 * 1000)
     .toISOString().slice(0, 10);
-  const hcCandidates: CalendarScheduleEvent[] = [];
+  // each attendance lookup, and where its count goes
+  const hcCandidates: Array<{ instanceId: number; setHcCount: (count: number) => void }> = [];
+
+  // One-time events first, so the cap below can never cut them
+  const instances: Record<string, QHcInfo> = {};
+  for (const [instanceId, ev] of standalone) {
+    const nextQ = plannedQNames(ev);
+    if (nextQ) instances[instanceId] = { nextDate: ev.startDate, nextQ };
+    if (ev.startDate <= upcomingQEnd) {
+      hcCandidates.push({
+        instanceId,
+        setHcCount: count => {
+          instances[instanceId] = { nextDate: ev.startDate, ...instances[instanceId], hcCount: count };
+        },
+      });
+    }
+  }
+  const standaloneLookups = hcCandidates.length;
 
   for (const [seriesId, ev] of bySeries) {
     const nextQ = plannedQNames(ev);
     if (!nextQ) continue;
-    enrichment[seriesId] = { nextDate: ev.startDate, nextQ };
-    if (ev.startDate <= hcWindowEnd) hcCandidates.push(ev);
+    const info: QHcInfo = { nextDate: ev.startDate, nextQ };
+    enrichment[seriesId] = info;
+    if (ev.startDate <= hcWindowEnd) {
+      hcCandidates.push({ instanceId: ev.id, setHcCount: count => { info.hcCount = count; } });
+    }
   }
 
   const capped = hcCandidates.slice(0, QHC_MAX_ATTENDANCE_CALLS);
   if (capped.length < hcCandidates.length) {
     console.warn(`[QHC] Attendance lookups capped at ${QHC_MAX_ATTENDANCE_CALLS} of ${hcCandidates.length} candidates`);
   }
-  console.log(`[QHC] Fetching attendance for ${capped.length} imminent Q'd instances`);
+  console.log(`[QHC] Fetching attendance for ${capped.length} instances (${standaloneLookups} one-time events, the rest imminent with a Q)`);
   let hcInstances = 0;
-  await mapWithConcurrency(capped, QHC_CONCURRENCY, async (ev) => {
+  await mapWithConcurrency(capped, QHC_CONCURRENCY, async (candidate) => {
     try {
-      const res = await fetchWithRetry(`${API_BASE_URL}/v1/attendance/event-instance/${ev.id}`);
+      const res = await fetchWithRetry(`${API_BASE_URL}/v1/attendance/event-instance/${candidate.instanceId}`);
       const records: Array<{ isPlanned: boolean; attendanceTypes?: Array<{ type: string }> }> = res.attendance ?? [];
       // HCs = planned attendees other than the Q/Co-Q, who is shown separately
       const hcCount = records.filter(r =>
         r.isPlanned && !(r.attendanceTypes ?? []).some(t => t.type?.includes('Q'))).length;
       if (hcCount > 0) {
-        enrichment[ev.seriesId!].hcCount = hcCount;
+        candidate.setHcCount(hcCount);
         hcInstances++;
       }
     } catch (error) {
@@ -1294,8 +1335,8 @@ async function buildQHcEnrichment(): Promise<Record<string, QHcInfo>> {
   }
   console.log(`[QHC] ${laterQs} Qs signed up for dates past the next occurrence`);
 
-  console.log(`[QHC] Sweep complete in ${Date.now() - startTime}ms: ${Object.keys(enrichment).length} series with a Q, ${hcInstances} with HCs`);
-  return enrichment;
+  console.log(`[QHC] Sweep complete in ${Date.now() - startTime}ms: ${Object.keys(enrichment).length} series with a Q, ${Object.keys(instances).length} one-time events with a Q or HCs, ${hcInstances} instances with HCs`);
+  return { series: enrichment, instances };
 }
 
 /**
@@ -1303,29 +1344,31 @@ async function buildQHcEnrichment(): Promise<Record<string, QHcInfo>> {
  * With refresh=false this never calls the F3 API: it serves the cache at any
  * age (the hourly job keeps it ~fresh) or returns empty if none exists yet.
  */
-async function getQHcEnrichment(refresh: boolean): Promise<Record<string, QHcInfo>> {
+async function getQHcEnrichment(refresh: boolean): Promise<QHcEnrichment> {
   const file = storage.bucket(BUCKET_NAME).file(QHC_CACHE_FILE);
   try {
     const [contents] = await file.download();
-    const cached = JSON.parse(contents.toString()) as { generatedAt: string; series: Record<string, QHcInfo> };
+    // instances is absent in caches written before one-time events were swept
+    const cached = JSON.parse(contents.toString()) as { generatedAt: string } & Partial<QHcEnrichment>;
+    const series = cached.series ?? {};
     const ageMs = Date.now() - new Date(cached.generatedAt).getTime();
     if (!refresh || ageMs < QHC_CACHE_MAX_AGE_MS) {
-      console.log(`[QHC] Using cached enrichment (${Math.round(ageMs / 60000)}min old, ${Object.keys(cached.series).length} series)`);
-      return cached.series;
+      console.log(`[QHC] Using cached enrichment (${Math.round(ageMs / 60000)}min old, ${Object.keys(series).length} series)`);
+      return { series, instances: cached.instances ?? {} };
     }
   } catch (error) {
     if (!refresh) {
       console.log(`[QHC] No enrichment cache yet; skipping Q/HC badges until the next scheduled sweep`);
-      return {};
+      return { series: {}, instances: {} };
     }
   }
 
-  const series = await buildQHcEnrichment();
-  await file.save(JSON.stringify({ generatedAt: new Date().toISOString(), series }), {
+  const enrichment = await buildQHcEnrichment();
+  await file.save(JSON.stringify({ generatedAt: new Date().toISOString(), ...enrichment }), {
     contentType: 'application/json',
     gzip: true,
   });
-  return series;
+  return enrichment;
 }
 
 // ---------------------------------------------------------------------------
@@ -2042,11 +2085,14 @@ async function generateJsonCache(options: { refreshQHc?: boolean } = {}): Promis
   try {
     const { beatdowns, locationMap } = await fetchAllBeatdownsFromApi();
 
+    // one-time events are built further down; their Qs and HCs wait here
+    let oneTimeQHc: Record<string, QHcInfo> = {};
     try {
       const qhc = await getQHcEnrichment(options.refreshQHc === true);
+      oneTimeQHc = qhc.instances;
       let enriched = 0;
       for (const bd of beatdowns) {
-        const info = qhc[bd.eventId];
+        const info = qhc.series[bd.eventId];
         if (info) {
           Object.assign(bd, info);
           enriched++;
@@ -2071,7 +2117,16 @@ async function generateJsonCache(options: { refreshQHc?: boolean } = {}): Promis
       }
       console.log(`[Exceptions] Flagged ${flagged} beatdowns with closed / different-time / different-place dates`);
       oneTime = buildOneTimeBeatdowns(instances, locationMap, beatdowns);
-      console.log(`[OneTime] Found ${oneTime.length} one-time events in the next 30 days`);
+      let oneTimeEnriched = 0;
+      for (const bd of oneTime) {
+        // a one-time event's eventId is its instance id
+        const info = oneTimeQHc[bd.eventId];
+        if (info) {
+          Object.assign(bd, info);
+          oneTimeEnriched++;
+        }
+      }
+      console.log(`[OneTime] Found ${oneTime.length} one-time events in the next 30 days, ${oneTimeEnriched} with a Q or HCs`);
     } catch (exceptionsError) {
       console.error(`[Exceptions] Fetch failed; publishing without closed / time-change flags or one-time events:`, exceptionsError);
     }
