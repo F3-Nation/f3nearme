@@ -1151,7 +1151,7 @@ async function fetchAllBeatdownsFromApi(): Promise<{
 // The same schedules carry the one-time events (convergences, CSAUPs...):
 // instances with no seriesId. Those are keyed by instance id, which is the
 // eventId buildOneTimeBeatdowns gives them. There are few of them and PAX
-// commit to them well ahead, so their HCs are fetched two weeks out, Q or no.
+// commit to them well ahead, so their HCs are fetched whatever the date, Q or no.
 // The result is cached in Cloud Storage so webhook-triggered cache
 // regenerations reuse it; only the hourly scheduled run refreshes it.
 // ---------------------------------------------------------------------------
@@ -1279,14 +1279,13 @@ async function buildQHcEnrichment(): Promise<QHcEnrichment> {
   for (const [instanceId, ev] of standalone) {
     const nextQ = plannedQNames(ev);
     if (nextQ) instances[instanceId] = { nextDate: ev.startDate, nextQ };
-    if (ev.startDate <= upcomingQEnd) {
-      hcCandidates.push({
-        instanceId,
-        setHcCount: count => {
-          instances[instanceId] = { nextDate: ev.startDate, ...instances[instanceId], hcCount: count };
-        },
-      });
-    }
+    // however far out: a convergence collects HCs for weeks
+    hcCandidates.push({
+      instanceId,
+      setHcCount: count => {
+        instances[instanceId] = { nextDate: ev.startDate, ...instances[instanceId], hcCount: count };
+      },
+    });
   }
   const standaloneLookups = hcCandidates.length;
 
