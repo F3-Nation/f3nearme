@@ -176,7 +176,7 @@
       </div>
 
       <div class="col">
-        <div class="panel" *ngIf="!workout.date || relatedWorkouts.length">
+        <div class="panel" *ngIf="!workout.date || weeklyHere">
           <h2 class="cond">Weekly schedule</h2>
           <div class="week">
             <button type="button" class="cell" *ngFor="let cell of week"
@@ -188,7 +188,8 @@
               <span class="more" *ngIf="cell.more">+{{ cell.more }}</span>
             </button>
           </div>
-          <p class="fine" *ngIf="relatedWorkouts.length">Highlighted: {{ workout.name }}. The other days are separate workouts at this same spot.</p>
+          <p class="fine" *ngIf="workout.date">The regular workouts at this same spot.</p>
+          <p class="fine" *ngIf="!workout.date && weeklyHere">Highlighted: {{ workout.name }}. The other days are separate workouts at this same spot.</p>
         </div>
 
         <div class="panel">

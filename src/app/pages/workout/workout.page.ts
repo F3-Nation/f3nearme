@@ -55,6 +55,8 @@ const UPCOMING_DAYS = 14;
 export class WorkoutPage implements OnInit {
   workout: Beatdown;
   relatedWorkouts: Beatdown[] = [];
+  /** Another workout meets weekly at this spot (one-time events there don't count) */
+  weeklyHere = false;
   /** The related workouts that don't meet in the next two weeks, so "Upcoming here" can't show them */
   moreHere: Beatdown[] = [];
   directionsUrl: string;
@@ -246,7 +248,8 @@ export class WorkoutPage implements OnInit {
     // This page is one day's workout. Where the spot hosts other days too,
     // "next beatdown" would read as "nothing here until then", so name the
     // day instead and point at anything that meets sooner.
-    const sharesSpot = !this.workout.date && this.relatedWorkouts.some(bd => !bd.date);
+    this.weeklyHere = this.relatedWorkouts.some(bd => !bd.date);
+    const sharesSpot = !this.workout.date && this.weeklyHere;
     this.sharesSpot = sharesSpot;
     if (!this.next) {
       this.nextEyebrow = '';
