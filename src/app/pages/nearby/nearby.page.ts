@@ -655,7 +655,15 @@ export class NearbyPage implements OnInit, OnDestroy {
     const days = this.days ?? [];
     this.visibleDays = this.dayFilter ? days.filter(d => d.dateISO === this.dayFilter) : days;
 
-    const open = (rows: Row[]) => rows.find(row => !row.occ.closed);
+    // One-time events lead a day's list so they aren't buried, which makes
+    // the first card not always the nearest one. Where distances are known,
+    // "closest" has to mean the fewest miles.
+    const open = (rows: Row[]) => {
+      const on = rows.filter(row => !row.occ.closed);
+      if (!this.origin) return on[0];
+      return on.reduce<Row | undefined>(
+          (best, row) => !best || row.bd.milesFromMe < best.bd.milesFromMe ? row : best, undefined);
+    };
     // a search reaches the whole country, so "closest" no longer describes it
     this.hero = this.filterText ? null : (days.map(d => open(d.rows)).find(Boolean) ?? null);
 
@@ -664,7 +672,9 @@ export class NearbyPage implements OnInit, OnDestroy {
     const previous = this.selected?.key;
     // a phone's map starts clear: its card only comes up for a tapped pin
     const pickOne = !this.cardDismissed && window.matchMedia(WIDE_SCREEN).matches;
-    this.selected = rows.find(row => row.key === previous) ?? (pickOne ? open(rows) : null) ?? null;
+    // like the banner: the closest one on the first day that has any
+    const firstUp = () => this.visibleDays.map(d => open(d.rows)).find(Boolean);
+    this.selected = rows.find(row => row.key === previous) ?? (pickOne ? firstUp() : null) ?? null;
 
     this.buildPins();
   }
