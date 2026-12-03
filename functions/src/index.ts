@@ -1308,10 +1308,11 @@ async function buildQHcEnrichment(): Promise<QHcEnrichment> {
   await mapWithConcurrency(capped, QHC_CONCURRENCY, async (candidate) => {
     try {
       const res = await fetchWithRetry(`${API_BASE_URL}/v1/attendance/event-instance/${candidate.instanceId}`);
-      const records: Array<{ isPlanned: boolean; attendanceTypes?: Array<{ type: string }> }> = res.attendance ?? [];
-      // HCs = planned attendees other than the Q/Co-Q, who is shown separately
-      const hcCount = records.filter(r =>
-        r.isPlanned && !(r.attendanceTypes ?? []).some(t => t.type?.includes('Q'))).length;
+      const records: Array<{ isPlanned: boolean; userId?: number }> = res.attendance ?? [];
+      // Everyone committed, the Q and co-Qs included: it is what regions
+      // see in Slack, and how the Boise count works. One per person.
+      const planned = records.filter(r => r.isPlanned);
+      const hcCount = new Set(planned.map((r, i) => r.userId ?? `row-${i}`)).size;
       if (hcCount > 0) {
         candidate.setHcCount(hcCount);
         hcInstances++;
