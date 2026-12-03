@@ -319,7 +319,10 @@ export class TripsPage implements OnInit, OnDestroy {
         .map((dateISO, index) => {
           const weekday = dayOfWeek(dateISO);
           const beatdowns = this.workoutsFor(nearby, milesById, dateISO);
-          const top = beatdowns.find(tb => !tb.closed) ?? null;
+          // The list leads with one-time events, so its first card isn't
+          // always the nearest: the pick labelled "Closest" goes by miles.
+          const top = beatdowns.filter(tb => !tb.closed)
+              .reduce<TripBeatdown|null>((best, tb) => !best || tb.miles < best.miles ? tb : best, null);
           return {
             dateISO,
             label: relativeDayLabel(dateISO, now),
@@ -355,7 +358,7 @@ export class TripsPage implements OnInit, OnDestroy {
     };
   }
 
-  /** Workouts on that day within the trip's radius, closest first */
+  /** Workouts on that day within the trip's radius: one-time events, then closest first */
   private workoutsFor(nearby: Beatdown[], milesById: Map<string, number>, dateISO: string): TripBeatdown[] {
     return occurrencesOn(nearby, dateISO)
         .map(occ => ({
