@@ -1859,7 +1859,9 @@ function applyBoiseQHcDays(beatdowns: Beatdown[], days: BoiseQHcDay[]): number {
     const committed = new Map<Beatdown, Set<string>>();
     const add = (bd: Beatdown, names: Iterable<string>) => {
       const set = committed.get(bd) ?? new Set<string>();
-      for (const name of names) set.add(name.toLowerCase());
+      // One entry per person: a Q who also HC'd must not count twice, even
+      // if the line-up and the preblast spell them apart ("Big Sky", "bigsky")
+      for (const name of names) set.add(name.toLowerCase().replace(/[^a-z0-9]/g, ''));
       committed.set(bd, set);
     };
 
@@ -1879,6 +1881,7 @@ function applyBoiseQHcDays(beatdowns: Beatdown[], days: BoiseQHcDay[]): number {
       // Don't fight a Nation-calendar enrichment that points at another date
       if (bd.nextDate && bd.nextDate !== dateISO) continue;
       bd.nextDate = dateISO;
+      names.delete('');
       bd.hcCount = names.size;
       const q = qs.get(bd);
       if (q) bd.nextQ = q;
