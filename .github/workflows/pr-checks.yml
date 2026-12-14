@@ -1,0 +1,47 @@
+# Builds the app and checks the functions on every pull request. Nothing is
+# deployed and no secrets are read, so it runs for forks too. Deploys happen
+# only from main: firebase-hosting-merge.yml (hosting) and
+# deploy-functions.yml (functions).
+name: PR checks
+
+'on': pull_request
+
+permissions:
+  contents: read
+
+# A new push to the PR replaces the run for the push before it
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Build app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # the same build firebase-hosting-merge.yml deploys, without the deploy
+      - name: Install @angular/cli
+        run: npm i -D -E @angular/cli --force
+      - name: Use coturiv/setup-ionic
+        uses: coturiv/setup-ionic@v1.0.4
+        with:
+          cordova-version: 8
+      - name: Install app dependencies
+        run: npm ci --force
+      - name: Build prod app
+        run: npm run build:prod
+
+  functions:
+    name: Build and test functions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22 # matches functions/package.json engines
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+      - run: npm ci --prefix functions
+      - run: npm run build --prefix functions
+      - run: npm test --prefix functions
