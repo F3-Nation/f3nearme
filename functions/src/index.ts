@@ -1231,7 +1231,7 @@ async function buildQHcEnrichment(): Promise<QHcEnrichment> {
   const regionEvents = await mapWithConcurrency(regions, QHC_CONCURRENCY, async (region) => {
     try {
       const res = await fetchWithRetry(
-        `${API_BASE_URL}/v1/event-instance/calendar-home-schedule?userId=0&regionOrgId=${region.id}&limit=${QHC_SCHEDULE_LIMIT}`);
+        `${API_BASE_URL}/v1/event-instance/calendar-home-schedule?regionOrgId=${region.id}&limit=${QHC_SCHEDULE_LIMIT}`);
       return (res.events ?? []) as CalendarScheduleEvent[];
     } catch (error) {
       regionFailures++;
