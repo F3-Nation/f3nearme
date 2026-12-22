@@ -49,3 +49,39 @@ test('Q-only schedule with empty attendance does not invent an HC count', async 
   assert.equal(result.series[7].nextQ, event.plannedQs);
   assert.equal(result.series[7].hcCount, undefined);
 });
+
+// Contact details: the phone numbers regions and AOs list with F3 Nation.
+function loadContacts() {
+  const contacts = source.slice(source.indexOf('export function contactUrl'), source.indexOf('async function fetchActiveOrgs'));
+  const context = vm.createContext({exports: {}});
+  vm.runInContext(ts.transpile(contacts, {target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS}), context);
+  return context;
+}
+test('a phone number is published the way it can be dialed, however it was typed', () => {
+  const {contactPhone} = loadContacts();
+  assert.equal(contactPhone('703.973.8942'), '703-973-8942');
+  assert.equal(contactPhone('+1 (573) 702-9026'), '573-702-9026');
+  assert.equal(contactPhone(' 5127639077 '), '512-763-9077');
+  assert.equal(contactPhone('843/ 345 /883 seven'), '843-345-8837');
+  assert.equal(contactPhone('916-846-4618 x12'), '916-846-4618');
+  assert.equal(contactPhone('+44 20 7946 0958'), '+442079460958');
+});
+test('half a phone number, or something that is not one, is left out', () => {
+  const {contactPhone} = loadContacts();
+  for (const value of [null, '', '  ', '555-1234', '843 345 883', 'ask the Q', '123-456-7890']) {
+    assert.equal(contactPhone(value), undefined, String(value));
+  }
+});
+test('regions and AOs each carry their own phone', () => {
+  const {buildRegionContacts, buildAoPhones} = loadContacts();
+  const org = {logoUrl: null, website: null, twitter: null, facebook: null, instagram: null, isActive: true};
+  const orgs = [
+    {...org, id: 1, name: 'Boston', orgType: 'region', phone: '6176973823'},
+    {...org, id: 2, name: 'Quiet', orgType: 'region', phone: null},
+    {...org, id: 3, name: 'The Dump', orgType: 'ao', phone: '6175909193'},
+    {...org, id: 4, name: 'Closed', orgType: 'ao', phone: '6175909193', isActive: false},
+    {...org, id: 5, name: 'No phone', orgType: 'ao', phone: ''},
+  ];
+  assert.deepEqual(JSON.parse(JSON.stringify(buildRegionContacts(orgs))), {Boston: {phone: '617-697-3823'}});
+  assert.deepEqual(JSON.parse(JSON.stringify(buildAoPhones(orgs))), {3: '617-590-9193'});
+});

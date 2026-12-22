@@ -10,7 +10,7 @@ import { MapPin } from 'src/app/components/bd-map/bd-map.component';
 import { milesBetween } from 'src/app/util/geo';
 import { Occurrence, occurrencesOn, startLabel, TimeParts, timeParts, typeLabel, TypeTone, typeTone, upcomingOccurrences } from 'src/app/util/workouts';
 import { startMinutes } from 'src/app/util/exceptions';
-import { ContactLink, contactLinks } from 'src/app/util/contacts';
+import { ContactLink, contactLinks, phoneLink } from 'src/app/util/contacts';
 
 /** A line in "Upcoming here": one workout at this location on one date */
 interface UpcomingRow {
@@ -69,6 +69,8 @@ export class WorkoutPage implements OnInit {
   exceptions: Array<{label: string; exception: InstanceException}> = [];
   /** Ways to reach the region: its website and social accounts, where it has listed any */
   contactLinks: ContactLink[] = [];
+  /** A number to call or text: the AO's own, or else its region's */
+  phone: ContactLink|null = null;
 
   type = '';
   tone: TypeTone = 'other';
@@ -149,8 +151,11 @@ export class WorkoutPage implements OnInit {
           .map(({dateISO, exception}) => ({label: this.getNextLabel(dateISO), exception}));
         this.directionsUrl = directionsWebUrl(workout.lat, workout.long);
         this.contactLinks = [];
+        this.phone = phoneLink(workout.phone);
         void this.beatdownService.getRegionContacts().then(regions => {
-          if (this.workout === workout) this.contactLinks = contactLinks(regions[workout.region], workout.website);
+          if (this.workout !== workout) return;
+          this.contactLinks = contactLinks(regions[workout.region], workout.website);
+          this.phone = this.phone ?? phoneLink(regions[workout.region]?.phone);
         });
         this.buildSchedule();
         this.loadRelatedWorkouts();

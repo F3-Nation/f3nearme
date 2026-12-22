@@ -10,6 +10,17 @@ export interface ContactLink {
   url: string;
 }
 
+/**
+ * A phone number from the feed as a link to call or text it: "843-345-8837"
+ * reads "(843) 345-8837". Nothing for anything that isn't a whole number.
+ */
+export function phoneLink(phone: string|null|undefined): ContactLink|null {
+  const text = (phone ?? '').trim();
+  const us = /^(\d{3})-(\d{3})-(\d{4})$/.exec(text);
+  if (us) return {label: `(${us[1]}) ${us[2]}-${us[3]}`, url: `tel:+1${us[1]}${us[2]}${us[3]}`};
+  return /^\+\d{8,15}$/.test(text) ? {label: text, url: `tel:${text}`} : null;
+}
+
 /** Only ever link to a web page (never a javascript: or data: URL from the feed) */
 const isWebUrl = (url: string|null|undefined): url is string => /^https?:\/\//i.test(url ?? '');
 

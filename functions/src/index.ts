@@ -113,6 +113,9 @@ interface Beatdown {
   long: number;
   locationId: number;
   eventId: number;
+  // A number to call or text about this workout (all.json only): its AO's,
+  // when the AO has listed one with F3 Nation. The region's is in regions.json.
+  phone?: string;
   // Next-occurrence enrichment from the F3 calendar (all.json only)
   nextDate?: string;
   nextQ?: string;
@@ -1102,6 +1105,8 @@ async function fetchAllPages<T>(path: string, key: 'events' | 'locations'): Prom
 async function fetchAllBeatdownsFromApi(): Promise<{
   beatdowns: Array<Beatdown & { id: string }>;
   locationMap: Map<number, ApiLocation>;
+  // each series' AO (its org id), by event id: contact details hang off the AO
+  aoByEvent: Map<number, number>;
 }> {
   const events = await fetchAllPages<ApiEvent>('/v1/event', 'events');
   console.log(`[JSON] Fetched ${events.length} events from API`);
@@ -1114,6 +1119,7 @@ async function fetchAllBeatdownsFromApi(): Promise<{
   console.log(`[JSON] Fetched ${locationMap.size} locations from API`);
 
   const beatdowns: Array<Beatdown & { id: string }> = [];
+  const aoByEvent = new Map<number, number>();
   let privateSkipped = 0;
   let missingLocation = 0;
   for (const event of events) {
@@ -1129,12 +1135,14 @@ async function fetchAllBeatdownsFromApi(): Promise<{
     }
     const beatdown = transformToBeatdown(location, event);
     beatdowns.push({ ...beatdown, id: generateBeatdownId(beatdown) });
+    const aoId = event.parents?.[0]?.parentId;
+    if (aoId) aoByEvent.set(event.id, aoId);
   }
 
   // Stable ordering keeps the file diffable between generations
   beatdowns.sort((a, b) => a.id.localeCompare(b.id));
   console.log(`[JSON] Built ${beatdowns.length} beatdowns from API (skipped ${privateSkipped} private, ${missingLocation} without location)`);
-  return { beatdowns, locationMap };
+  return { beatdowns, locationMap, aoByEvent };
 }
 
 // ---------------------------------------------------------------------------
@@ -1985,13 +1993,18 @@ async function refreshBoiseQHc(): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// Region contact details (regions.json)
+// Contact details (regions.json, and each workout's phone)
 //
-// How to reach each region: its website and social accounts, from the
-// Nation's org list (which has no email or phone for any region). Published
-// as its own small file so pages that want it fetch it from the CDN, and
-// refreshed at most once a day: it changes rarely, and the org list is six
-// pages of API calls.
+// How to reach each region: its website, social accounts and phone number,
+// from the Nation's org list. Published as its own small file so pages that
+// want it fetch it from the CDN.
+//
+// An AO can list a phone of its own, which goes on its workouts in all.json.
+// Few do, so those numbers are kept in a small file beside the others
+// (ao-phones.json, by AO org id) for the cache builds in between.
+//
+// Both are refreshed at most once a day: they change rarely, and the org
+// list is some sixty pages of API calls.
 // ---------------------------------------------------------------------------
 
 interface ApiOrg {
@@ -2001,6 +2014,7 @@ interface ApiOrg {
   isActive: boolean;
   logoUrl: string | null;
   website: string | null;
+  phone?: string | null;
   twitter: string | null;
   facebook: string | null;
   instagram: string | null;
@@ -2008,13 +2022,14 @@ interface ApiOrg {
 
 interface RegionContact {
   website?: string;
+  phone?: string;
   twitter?: string;
   facebook?: string;
   instagram?: string;
   logo?: string;
 }
 
-const REGION_CONTACTS_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const ORG_CONTACTS_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 /** A link as a region typed it: a full URL, or just a handle ("@F3Gettysburg") */
 export function contactUrl(value: string | null | undefined, handleBase?: string): string | undefined {
@@ -2026,12 +2041,40 @@ export function contactUrl(value: string | null | undefined, handleBase?: string
   return handleBase && /^[\w.-]+$/.test(handle) ? `${handleBase}${handle}` : undefined;
 }
 
+const DIGIT_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+
+/**
+ * A phone number as a region typed it ("703.973.8942", "+1 (573) 702-9026",
+ * even "843/ 345 /883 seven"), as one that can be dialed: "703-973-8942" for
+ * a US number, "+" and the digits for one from elsewhere. Nothing for
+ * anything that isn't a whole number, since half a number is worse than none.
+ */
+export function contactPhone(value: string | null | undefined): string | undefined {
+  let text = (value ?? '').trim().toLowerCase();
+  if (!text) return undefined;
+  // an extension can't be dialed from a link; keep the number before it
+  text = text.replace(/\s*(?:ext\.?|x)\s*\d+\s*$/, '');
+  DIGIT_WORDS.forEach((word, digit) => {
+    text = text.replace(new RegExp(`\\b${word}\\b`, 'g'), String(digit));
+  });
+  // anything else spelled out means it isn't just a number
+  if (/[a-z]/.test(text)) return undefined;
+  const international = text.startsWith('+');
+  let digits = text.replace(/\D/g, '');
+  if (digits.length === 11 && digits.startsWith('1')) digits = digits.slice(1);
+  if (digits.length === 10 && /^[2-9]\d\d[2-9]/.test(digits)) {
+    return `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`;
+  }
+  return international && digits.length >= 8 && digits.length <= 15 ? `+${digits}` : undefined;
+}
+
 export function buildRegionContacts(orgs: ApiOrg[]): Record<string, RegionContact> {
   const regions: Record<string, RegionContact> = {};
   for (const org of orgs) {
     if (org.orgType !== 'region' || !org.isActive || !org.name) continue;
     const contact: RegionContact = {
       website: contactUrl(org.website),
+      phone: contactPhone(org.phone),
       twitter: contactUrl(org.twitter, 'https://x.com/'),
       facebook: contactUrl(org.facebook, 'https://www.facebook.com/'),
       instagram: contactUrl(org.instagram, 'https://www.instagram.com/'),
@@ -2043,29 +2086,55 @@ export function buildRegionContacts(orgs: ApiOrg[]): Record<string, RegionContac
   return regions;
 }
 
-/** Refresh regions.json from the org list, unless it was refreshed in the last day */
-async function publishRegionContacts(): Promise<void> {
-  const file = storage.bucket(BUCKET_NAME).file(`${DATA_PREFIX}/regions.json`);
-  try {
-    const [meta] = await file.getMetadata();
-    const generatedAt = Date.parse(String((meta?.metadata as any)?.generatedAt ?? ''));
-    if (Date.now() - generatedAt < REGION_CONTACTS_MAX_AGE_MS) return;
-  } catch {
-    // not published yet
+/** The AOs that list a phone of their own, by org id */
+export function buildAoPhones(orgs: ApiOrg[]): Record<string, string> {
+  const phones: Record<string, string> = {};
+  for (const org of orgs) {
+    if (org.orgType !== 'ao' || !org.isActive) continue;
+    const phone = contactPhone(org.phone);
+    if (phone) phones[org.id] = phone;
   }
+  return phones;
+}
 
+async function fetchActiveOrgs(orgType: 'region' | 'ao'): Promise<ApiOrg[]> {
   const orgs: ApiOrg[] = [];
-  for (let pageIndex = 0; pageIndex < 100; pageIndex++) {
-    const response = await fetchWithRetry(`${API_BASE_URL}/v1/org?orgTypes=region&pageIndex=${pageIndex}&pageSize=100`);
+  for (let pageIndex = 0; pageIndex < 500; pageIndex++) {
+    const response = await fetchWithRetry(
+      `${API_BASE_URL}/v1/org?orgTypes=${orgType}&statuses=active&pageIndex=${pageIndex}&pageSize=100`);
     const page = (response?.orgs ?? []) as ApiOrg[];
     orgs.push(...page);
     if (page.length < 100) break;
   }
+  return orgs;
+}
+
+/**
+ * Refresh regions.json and the AOs' phones from the org list, unless they
+ * were refreshed in the last day. Returns the AOs' phones, by org id.
+ */
+async function publishOrgContacts(): Promise<Record<string, string>> {
+  const bucket = storage.bucket(BUCKET_NAME);
+  // written last, so its stamp says when both were last refreshed
+  const aoFile = bucket.file(`${DATA_PREFIX}/ao-phones.json`);
+  try {
+    const [meta] = await aoFile.getMetadata();
+    const generatedAt = Date.parse(String((meta?.metadata as any)?.generatedAt ?? ''));
+    if (Date.now() - generatedAt < ORG_CONTACTS_MAX_AGE_MS) {
+      const [contents] = await aoFile.download();
+      return JSON.parse(contents.toString('utf8'));
+    }
+  } catch {
+    // not published yet
+  }
+
+  const orgs = await fetchActiveOrgs('region');
   const regions = buildRegionContacts(orgs);
   const count = Object.keys(regions).length;
   if (count === 0) throw new Error('org list had no region with contact details');
 
-  await file.save(JSON.stringify(regions), {
+  const regionsFile = bucket.file(`${DATA_PREFIX}/regions.json`);
+  await regionsFile.save(JSON.stringify(regions), {
     contentType: 'application/json',
     gzip: true,
     metadata: {
@@ -2073,8 +2142,17 @@ async function publishRegionContacts(): Promise<void> {
       metadata: { regionCount: String(count), generatedAt: new Date().toISOString() },
     },
   });
-  await file.makePublic();
-  console.log(`[Regions] Published contact details for ${count} of ${orgs.length} regions`);
+  await regionsFile.makePublic();
+  console.log(`[Contacts] Published contact details for ${count} of ${orgs.length} regions`);
+
+  const aos = await fetchActiveOrgs('ao');
+  const aoPhones = buildAoPhones(aos);
+  await aoFile.save(JSON.stringify(aoPhones), {
+    contentType: 'application/json',
+    metadata: { metadata: { generatedAt: new Date().toISOString() } },
+  });
+  console.log(`[Contacts] ${Object.keys(aoPhones).length} of ${aos.length} AOs list a phone`);
+  return aoPhones;
 }
 
 /**
@@ -2086,7 +2164,7 @@ async function generateJsonCache(options: { refreshQHc?: boolean } = {}): Promis
   console.log(`[JSON] Starting JSON cache generation`);
 
   try {
-    const { beatdowns, locationMap } = await fetchAllBeatdownsFromApi();
+    const { beatdowns, locationMap, aoByEvent } = await fetchAllBeatdownsFromApi();
 
     // one-time events are built further down; their Qs and HCs wait here
     let oneTimeQHc: Record<string, QHcInfo> = {};
@@ -2143,15 +2221,25 @@ async function generateJsonCache(options: { refreshQHc?: boolean } = {}): Promis
       console.error(`[BoiseHC] Enrichment failed; publishing without Boise Q/HC badges:`, boiseError);
     }
 
+    try {
+      const aoPhones = await publishOrgContacts();
+      let withPhone = 0;
+      for (const bd of beatdowns) {
+        const phone = aoPhones[aoByEvent.get(bd.eventId) ?? ''];
+        if (phone) {
+          bd.phone = phone;
+          withPhone++;
+        }
+      }
+      console.log(`[Contacts] ${withPhone} beatdowns carry their AO's phone`);
+    } catch (contactsError) {
+      console.error(`[Contacts] Could not refresh contact details; the previous regions.json stays up:`, contactsError);
+    }
+
     // appended last: the enrichments above are all keyed by series id, and
     // a one-time event's eventId is an instance id
     beatdowns.push(...oneTime);
 
-    try {
-      await publishRegionContacts();
-    } catch (regionsError) {
-      console.error(`[Regions] Could not publish regions.json; the previous copy stays up:`, regionsError);
-    }
 
     const bucket = storage.bucket(BUCKET_NAME);
     const allFile = bucket.file(`${DATA_PREFIX}/all.json`);

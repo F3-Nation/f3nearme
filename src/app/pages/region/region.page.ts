@@ -3,13 +3,13 @@ import {ActivatedRoute, Router} from '@angular/router';
 import {Subscription} from 'rxjs';
 import {BdMapComponent, MapPin} from 'src/app/components/bd-map/bd-map.component';
 import {REGION_PAGES, RegionPage} from 'src/app/config/region-pages';
-import {ContactLink, contactLinks} from 'src/app/util/contacts';
+import {ContactLink, contactLinks, phoneLink} from 'src/app/util/contacts';
 import {addDays, DAY_NAMES, relativeDayLabel, toLocalISO} from 'src/app/util/dates';
 import {startMinutes} from 'src/app/util/exceptions';
 import {firstDayOffset, Occurrence, occurrenceOn, startLabel, TimeParts, timeParts, typeLabel, TypeTone, typeTone} from 'src/app/util/workouts';
 
 import {BeatdownService} from '../../services/beatdown.service';
-import {Beatdown} from '../nearby/nearby.page';
+import {Beatdown, RegionContact} from '../nearby/nearby.page';
 
 /** One workout on the weekly schedule */
 interface ScheduleRow {
@@ -58,6 +58,8 @@ export class RegionPageComponent implements OnInit, OnDestroy {
   filters: string[] = [];
   filter = ALL;
   links: ContactLink[] = [];
+  /** A number to call or text, where a region has listed one */
+  phone: ContactLink|null = null;
 
   workoutCount = 0;
   locationCount = 0;
@@ -107,7 +109,9 @@ export class RegionPageComponent implements OnInit, OnDestroy {
         facebook: sum.facebook || contact.facebook,
         instagram: sum.instagram || contact.instagram,
         twitter: sum.twitter || contact.twitter,
-      }), {} as {website?: string; facebook?: string; instagram?: string; twitter?: string});
+        phone: sum.phone || contact.phone,
+      }), {} as RegionContact);
+      this.phone = phoneLink(merged.phone);
       this.links = contactLinks({...merged, website: this.page.website || merged.website});
     });
   }

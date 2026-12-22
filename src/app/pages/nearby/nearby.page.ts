@@ -27,6 +27,9 @@ export interface Beatdown {
   lat: number;
   long: number;
   milesFromMe: number;
+  // A number to call or text about this workout, where its AO has listed one
+  // with F3 Nation ("843-345-8837", or "+" and the digits outside the US)
+  phone?: string;
   // Next occurrence's date (YYYY-MM-DD), planned Q, and HC count from the
   // F3 calendar — only present when someone has signed up
   nextDate?: string;
@@ -52,9 +55,10 @@ export interface InstanceException {
   long?: number;
 }
 
-/** How to reach a region: its website and social accounts (regions.json) */
+/** How to reach a region: its website, phone and social accounts (regions.json) */
 export interface RegionContact {
   website?: string;
+  phone?: string;
   twitter?: string;
   facebook?: string;
   instagram?: string;
