@@ -503,10 +503,26 @@
     overflow-wrap: anywhere;
   }
 
+  // beside a row of icon buttons: level with their middles
   .contact {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 16px;
+    align-self: center;
+  }
+
+  // five icons don't fit beside the label on a phone: label above, icons across
+  @media (max-width: 479px) {
+    .contact,
+    .contact + dd {
+      grid-column: 1 / -1;
+    }
+
+    .contact + dd {
+      margin-top: -4px;
+    }
+
+    // all five on one line, down to the narrowest phone
+    app-contact-icons {
+      gap: 6px;
+    }
   }
 }
 

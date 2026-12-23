@@ -200,12 +200,9 @@
             <dt>When</dt><dd>{{ whenLabel(workout) }} at {{ workout.timeString }}</dd>
             <dt>Where</dt><dd><a [href]="directionsUrl" (click)="$event.preventDefault(); openDirections()">{{ workout.address }}</a></dd>
             <ng-container *ngIf="workout.notes"><dt>Notes</dt><dd [innerHTML]="workout.notes | linkify"></dd></ng-container>
-            <ng-container *ngIf="phone"><dt>Phone</dt><dd><a [href]="phone.url">{{ phone.label }}</a></dd></ng-container>
             <ng-container *ngIf="contactLinks.length">
-              <dt>Contact</dt>
-              <dd class="contact">
-                <a *ngFor="let link of contactLinks" [href]="link.url" target="_blank" rel="noopener">{{ link.label }}</a>
-              </dd>
+              <dt class="contact">Contact</dt>
+              <dd><app-contact-icons [links]="contactLinks"></app-contact-icons></dd>
             </ng-container>
           </dl>
         </div>

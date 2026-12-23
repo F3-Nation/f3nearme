@@ -3,7 +3,7 @@ import {ActivatedRoute, Router} from '@angular/router';
 import {Subscription} from 'rxjs';
 import {BdMapComponent, MapPin} from 'src/app/components/bd-map/bd-map.component';
 import {REGION_PAGES, RegionPage} from 'src/app/config/region-pages';
-import {ContactLink, contactLinks, phoneLink} from 'src/app/util/contacts';
+import {ContactLink, contactLinks} from 'src/app/util/contacts';
 import {addDays, DAY_NAMES, relativeDayLabel, toLocalISO} from 'src/app/util/dates';
 import {startMinutes} from 'src/app/util/exceptions';
 import {firstDayOffset, Occurrence, occurrenceOn, startLabel, TimeParts, timeParts, typeLabel, TypeTone, typeTone} from 'src/app/util/workouts';
@@ -57,9 +57,8 @@ export class RegionPageComponent implements OnInit, OnDestroy {
   /** "All", then each region the page covers that has workouts */
   filters: string[] = [];
   filter = ALL;
+  /** The region's website, a number to call or text and social accounts, where it has listed any */
   links: ContactLink[] = [];
-  /** A number to call or text, where a region has listed one */
-  phone: ContactLink|null = null;
 
   workoutCount = 0;
   locationCount = 0;
@@ -111,7 +110,6 @@ export class RegionPageComponent implements OnInit, OnDestroy {
         twitter: sum.twitter || contact.twitter,
         phone: sum.phone || contact.phone,
       }), {} as RegionContact);
-      this.phone = phoneLink(merged.phone);
       this.links = contactLinks({...merged, website: this.page.website || merged.website});
     });
   }
