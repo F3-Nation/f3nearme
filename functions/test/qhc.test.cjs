@@ -50,7 +50,7 @@ test('Q-only schedule with empty attendance does not invent an HC count', async 
   assert.equal(result.series[7].hcCount, undefined);
 });
 
-// Contact details: the phone numbers regions and AOs list with F3 Nation.
+// Contact details: the phone numbers and emails regions and AOs list with F3 Nation.
 function loadContacts() {
   const contacts = source.slice(source.indexOf('export function contactUrl'), source.indexOf('async function fetchActiveOrgs'));
   const context = vm.createContext({exports: {}});
@@ -72,16 +72,29 @@ test('half a phone number, or something that is not one, is left out', () => {
     assert.equal(contactPhone(value), undefined, String(value));
   }
 });
-test('regions and AOs each carry their own phone', () => {
-  const {buildRegionContacts, buildAoPhones} = loadContacts();
+test('an email is published when it is one address and nothing more', () => {
+  const {contactEmail} = loadContacts();
+  assert.equal(contactEmail(' Info@F3Boston.com '), 'Info@F3Boston.com');
+  assert.equal(contactEmail('mailto:f3.the-dump+q@mail.example.org'), 'f3.the-dump+q@mail.example.org');
+  for (const value of [null, '', 'ask the Q', 'info@f3boston', 'a@b.com, c@d.com', 'a@b.com?cc=c@d.com', 'Info <a@b.com>']) {
+    assert.equal(contactEmail(value), undefined, String(value));
+  }
+});
+test('regions and AOs each carry their own phone and email', () => {
+  const {buildRegionContacts, buildAoContacts} = loadContacts();
   const org = {logoUrl: null, website: null, twitter: null, facebook: null, instagram: null, isActive: true};
   const orgs = [
-    {...org, id: 1, name: 'Boston', orgType: 'region', phone: '6176973823'},
-    {...org, id: 2, name: 'Quiet', orgType: 'region', phone: null},
+    {...org, id: 1, name: 'Boston', orgType: 'region', phone: '6176973823', email: 'info@f3boston.com'},
+    {...org, id: 2, name: 'Quiet', orgType: 'region', phone: null, email: null},
     {...org, id: 3, name: 'The Dump', orgType: 'ao', phone: '6175909193'},
-    {...org, id: 4, name: 'Closed', orgType: 'ao', phone: '6175909193', isActive: false},
-    {...org, id: 5, name: 'No phone', orgType: 'ao', phone: ''},
+    {...org, id: 4, name: 'Closed', orgType: 'ao', phone: '6175909193', email: 'closed@f3boston.com', isActive: false},
+    {...org, id: 5, name: 'Neither', orgType: 'ao', phone: '', email: ''},
+    {...org, id: 6, name: 'The Yard', orgType: 'ao', email: 'yard@f3boston.com'},
   ];
-  assert.deepEqual(JSON.parse(JSON.stringify(buildRegionContacts(orgs))), {Boston: {phone: '617-697-3823'}});
-  assert.deepEqual(JSON.parse(JSON.stringify(buildAoPhones(orgs))), {3: '617-590-9193'});
+  assert.deepEqual(
+      JSON.parse(JSON.stringify(buildRegionContacts(orgs))),
+      {Boston: {email: 'info@f3boston.com', phone: '617-697-3823'}});
+  assert.deepEqual(
+      JSON.parse(JSON.stringify(buildAoContacts(orgs))),
+      {3: {phone: '617-590-9193'}, 6: {email: 'yard@f3boston.com'}});
 });

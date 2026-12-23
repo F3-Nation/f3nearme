@@ -68,8 +68,9 @@ export class WorkoutPage implements OnInit {
   /** Upcoming closed or time-changed occurrences (next 30 days), labeled like nextLabel */
   exceptions: Array<{label: string; exception: InstanceException}> = [];
   /**
-   * Ways to reach the region, where it has listed any: its website, a number
-   * to call or text (the AO's own, or else the region's) and social accounts
+   * Ways to reach the region, where it has listed any: its website, social
+   * accounts, and an email and a number to call or text (the AO's own, or
+   * else the region's)
    */
   contactLinks: ContactLink[] = [];
 
@@ -152,11 +153,16 @@ export class WorkoutPage implements OnInit {
           .map(({dateISO, exception}) => ({label: this.getNextLabel(dateISO), exception}));
         this.directionsUrl = directionsWebUrl(workout.lat, workout.long);
         // what the workout itself carries, until its region's list is in
-        this.contactLinks = contactLinks(null, workout.website, workout.phone);
+        this.contactLinks = contactLinks(workout);
         void this.beatdownService.getRegionContacts().then(regions => {
           if (this.workout !== workout) return;
           const region = regions[workout.region];
-          this.contactLinks = contactLinks(region, workout.website, workout.phone || region?.phone);
+          this.contactLinks = contactLinks({
+            ...region,
+            website: region?.website || workout.website,
+            email: workout.email || region?.email,
+            phone: workout.phone || region?.phone,
+          });
         });
         this.buildSchedule();
         this.loadRelatedWorkouts();

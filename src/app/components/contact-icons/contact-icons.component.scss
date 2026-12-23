@@ -3,3 +3,9 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+
+// where a page keeps the row on one line, the icons give up width to fit
+.icon-btn {
+  flex: 0 1 44px;
+  min-width: 0;
+}

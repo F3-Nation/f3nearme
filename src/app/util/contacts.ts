@@ -1,13 +1,13 @@
 /**
- * Ways to reach a region: its website, phone and social accounts, as links.
- * From regions.json, which only has what a region has listed with F3 Nation,
- * so the list is often short and sometimes empty.
+ * Ways to reach a region: its website, email, phone and social accounts, as
+ * links. From regions.json, which only has what a region has listed with F3
+ * Nation, so the list is often short and sometimes empty.
  */
 import type {RegionContact} from '../pages/nearby/nearby.page';
 
 export interface ContactLink {
   /** Which icon stands for it */
-  kind: 'website'|'phone'|'facebook'|'instagram'|'x';
+  kind: 'website'|'email'|'phone'|'facebook'|'instagram'|'x';
   /** What the icon is read out as, and its tooltip */
   label: string;
   url: string;
@@ -28,19 +28,28 @@ export function phoneLink(phone: string|null|undefined): ContactLink|null {
   return /^\+\d{8,15}$/.test(text) ? {kind: 'phone', label: `Call or text ${text}`, url: `tel:${text}`} : null;
 }
 
+/**
+ * An address from the feed as a link to write to it. Like a number it sits
+ * behind an icon, so it is in the label too. Only one plain address: in a
+ * mailto: link a "?" or a second address would mean something.
+ */
+export function emailLink(email: string|null|undefined): ContactLink|null {
+  const text = (email ?? '').trim();
+  if (!/^[\w.+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(text)) return null;
+  return {kind: 'email', label: `Email ${text}`, url: `mailto:${text}`};
+}
+
 /** Only ever link to a web page (never a javascript: or data: URL from the feed) */
 const isWebUrl = (url: string|null|undefined): url is string => /^https?:\/\//i.test(url ?? '');
 
 /**
- * A region's links in the order they are shown: website, phone, then social
- * accounts. `phone` is the number to use where it isn't the region's own (a
- * workout's AO may list one).
+ * The links in the order they are shown: website, email, phone, then social
+ * accounts. For a workout, pass its AO's own phone and email in place of the
+ * region's where the AO lists them.
  */
-export function contactLinks(
-    contact: RegionContact|null|undefined, fallbackWebsite = '', phone: string|null|undefined = contact?.phone):
-    ContactLink[] {
+export function contactLinks(contact: RegionContact|null|undefined): ContactLink[] {
   const web: ContactLink[] = [
-    {kind: 'website', label: 'Website', url: contact?.website || fallbackWebsite},
+    {kind: 'website', label: 'Website', url: contact?.website},
     {kind: 'x', label: 'X', url: contact?.twitter},
     {kind: 'facebook', label: 'Facebook', url: contact?.facebook},
     {kind: 'instagram', label: 'Instagram', url: contact?.instagram},
@@ -52,7 +61,7 @@ export function contactLinks(
     seen.add(link.url);
     return true;
   });
-  const call = phoneLink(phone);
-  if (call) links.splice(links[0]?.kind === 'website' ? 1 : 0, 0, call);
+  const direct = [emailLink(contact?.email), phoneLink(contact?.phone)].filter((link): link is ContactLink => !!link);
+  links.splice(links[0]?.kind === 'website' ? 1 : 0, 0, ...direct);
   return links;
 }

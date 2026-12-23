@@ -3,7 +3,7 @@ import {ActivatedRoute, Router} from '@angular/router';
 import {Subscription} from 'rxjs';
 import {BdMapComponent, MapPin} from 'src/app/components/bd-map/bd-map.component';
 import {REGION_PAGES, RegionPage} from 'src/app/config/region-pages';
-import {ContactLink, contactLinks} from 'src/app/util/contacts';
+import {ContactLink, contactLinks, emailLink} from 'src/app/util/contacts';
 import {addDays, DAY_NAMES, relativeDayLabel, toLocalISO} from 'src/app/util/dates';
 import {startMinutes} from 'src/app/util/exceptions';
 import {firstDayOffset, Occurrence, occurrenceOn, startLabel, TimeParts, timeParts, typeLabel, TypeTone, typeTone} from 'src/app/util/workouts';
@@ -59,6 +59,8 @@ export class RegionPageComponent implements OnInit, OnDestroy {
   filter = ALL;
   /** The region's website, a number to call or text and social accounts, where it has listed any */
   links: ContactLink[] = [];
+  /** Where to write: the page's own address, or else the one a region has listed */
+  email: ContactLink|null = null;
 
   workoutCount = 0;
   locationCount = 0;
@@ -87,6 +89,7 @@ export class RegionPageComponent implements OnInit, OnDestroy {
       void this.router.navigateByUrl('/nearby');
       return;
     }
+    this.email = emailLink(this.page.email);
     const regions = new Set(this.page.regions);
     this.subs.add(this.beatdowns.getNearbyBeatdowns().subscribe({
       next: beatdowns => {
@@ -105,12 +108,15 @@ export class RegionPageComponent implements OnInit, OnDestroy {
       // the regions share one site and set of accounts: take the first of each
       const merged = this.page.regions.map(name => contacts[name] ?? {}).reduce((sum, contact) => ({
         website: sum.website || contact.website,
+        email: sum.email || contact.email,
         facebook: sum.facebook || contact.facebook,
         instagram: sum.instagram || contact.instagram,
         twitter: sum.twitter || contact.twitter,
         phone: sum.phone || contact.phone,
       }), {} as RegionContact);
-      this.links = contactLinks({...merged, website: this.page.website || merged.website});
+      this.email = this.email ?? emailLink(merged.email);
+      // the address has the button beside these
+      this.links = contactLinks({...merged, website: this.page.website || merged.website, email: undefined});
     });
   }
 

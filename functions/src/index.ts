@@ -113,9 +113,11 @@ interface Beatdown {
   long: number;
   locationId: number;
   eventId: number;
-  // A number to call or text about this workout (all.json only): its AO's,
-  // when the AO has listed one with F3 Nation. The region's is in regions.json.
+  // A number to call or text about this workout, and an address to write to
+  // (all.json only): its AO's, when the AO has listed one with F3 Nation.
+  // The region's are in regions.json.
   phone?: string;
+  email?: string;
   // Next-occurrence enrichment from the F3 calendar (all.json only)
   nextDate?: string;
   nextQ?: string;
@@ -1993,15 +1995,15 @@ async function refreshBoiseQHc(): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// Contact details (regions.json, and each workout's phone)
+// Contact details (regions.json, and each workout's phone and email)
 //
-// How to reach each region: its website, social accounts and phone number,
-// from the Nation's org list. Published as its own small file so pages that
-// want it fetch it from the CDN.
+// How to reach each region: its website, social accounts, email and phone
+// number, from the Nation's org list. Published as its own small file so
+// pages that want it fetch it from the CDN.
 //
-// An AO can list a phone of its own, which goes on its workouts in all.json.
-// Few do, so those numbers are kept in a small file beside the others
-// (ao-phones.json, by AO org id) for the cache builds in between.
+// An AO can list a phone and an email of its own, which go on its workouts
+// in all.json. One in ten does, so those are kept in a small file beside the
+// others (ao-contacts.json, by AO org id) for the cache builds in between.
 //
 // Both are refreshed at most once a day: they change rarely, and the org
 // list is some sixty pages of API calls.
@@ -2014,6 +2016,7 @@ interface ApiOrg {
   isActive: boolean;
   logoUrl: string | null;
   website: string | null;
+  email?: string | null;
   phone?: string | null;
   twitter: string | null;
   facebook: string | null;
@@ -2022,6 +2025,7 @@ interface ApiOrg {
 
 interface RegionContact {
   website?: string;
+  email?: string;
   phone?: string;
   twitter?: string;
   facebook?: string;
@@ -2068,12 +2072,23 @@ export function contactPhone(value: string | null | undefined): string | undefin
   return international && digits.length >= 8 && digits.length <= 15 ? `+${digits}` : undefined;
 }
 
+/**
+ * An email address as a region typed it, when it is one address and nothing
+ * more: it becomes a mailto: link, where a "?" or a second address would
+ * mean something.
+ */
+export function contactEmail(value: string | null | undefined): string | undefined {
+  const text = (value ?? '').trim().replace(/^mailto:/i, '');
+  return /^[\w.+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(text) ? text : undefined;
+}
+
 export function buildRegionContacts(orgs: ApiOrg[]): Record<string, RegionContact> {
   const regions: Record<string, RegionContact> = {};
   for (const org of orgs) {
     if (org.orgType !== 'region' || !org.isActive || !org.name) continue;
     const contact: RegionContact = {
       website: contactUrl(org.website),
+      email: contactEmail(org.email),
       phone: contactPhone(org.phone),
       twitter: contactUrl(org.twitter, 'https://x.com/'),
       facebook: contactUrl(org.facebook, 'https://www.facebook.com/'),
@@ -2086,15 +2101,20 @@ export function buildRegionContacts(orgs: ApiOrg[]): Record<string, RegionContac
   return regions;
 }
 
-/** The AOs that list a phone of their own, by org id */
-export function buildAoPhones(orgs: ApiOrg[]): Record<string, string> {
-  const phones: Record<string, string> = {};
+interface AoContact {
+  phone?: string;
+  email?: string;
+}
+
+/** The AOs that list a phone or an email of their own, by org id */
+export function buildAoContacts(orgs: ApiOrg[]): Record<string, AoContact> {
+  const contacts: Record<string, AoContact> = {};
   for (const org of orgs) {
     if (org.orgType !== 'ao' || !org.isActive) continue;
-    const phone = contactPhone(org.phone);
-    if (phone) phones[org.id] = phone;
+    const contact: AoContact = { phone: contactPhone(org.phone), email: contactEmail(org.email) };
+    if (contact.phone || contact.email) contacts[org.id] = contact;
   }
-  return phones;
+  return contacts;
 }
 
 async function fetchActiveOrgs(orgType: 'region' | 'ao'): Promise<ApiOrg[]> {
@@ -2110,13 +2130,13 @@ async function fetchActiveOrgs(orgType: 'region' | 'ao'): Promise<ApiOrg[]> {
 }
 
 /**
- * Refresh regions.json and the AOs' phones from the org list, unless they
- * were refreshed in the last day. Returns the AOs' phones, by org id.
+ * Refresh regions.json and the AOs' contacts from the org list, unless they
+ * were refreshed in the last day. Returns the AOs' contacts, by org id.
  */
-async function publishOrgContacts(): Promise<Record<string, string>> {
+async function publishOrgContacts(): Promise<Record<string, AoContact>> {
   const bucket = storage.bucket(BUCKET_NAME);
   // written last, so its stamp says when both were last refreshed
-  const aoFile = bucket.file(`${DATA_PREFIX}/ao-phones.json`);
+  const aoFile = bucket.file(`${DATA_PREFIX}/ao-contacts.json`);
   try {
     const [meta] = await aoFile.getMetadata();
     const generatedAt = Date.parse(String((meta?.metadata as any)?.generatedAt ?? ''));
@@ -2146,13 +2166,13 @@ async function publishOrgContacts(): Promise<Record<string, string>> {
   console.log(`[Contacts] Published contact details for ${count} of ${orgs.length} regions`);
 
   const aos = await fetchActiveOrgs('ao');
-  const aoPhones = buildAoPhones(aos);
-  await aoFile.save(JSON.stringify(aoPhones), {
+  const aoContacts = buildAoContacts(aos);
+  await aoFile.save(JSON.stringify(aoContacts), {
     contentType: 'application/json',
     metadata: { metadata: { generatedAt: new Date().toISOString() } },
   });
-  console.log(`[Contacts] ${Object.keys(aoPhones).length} of ${aos.length} AOs list a phone`);
-  return aoPhones;
+  console.log(`[Contacts] ${Object.keys(aoContacts).length} of ${aos.length} AOs list a phone or an email`);
+  return aoContacts;
 }
 
 /**
@@ -2222,16 +2242,16 @@ async function generateJsonCache(options: { refreshQHc?: boolean } = {}): Promis
     }
 
     try {
-      const aoPhones = await publishOrgContacts();
-      let withPhone = 0;
+      const aoContacts = await publishOrgContacts();
+      let withContact = 0;
       for (const bd of beatdowns) {
-        const phone = aoPhones[aoByEvent.get(bd.eventId) ?? ''];
-        if (phone) {
-          bd.phone = phone;
-          withPhone++;
-        }
+        const contact = aoContacts[aoByEvent.get(bd.eventId) ?? ''];
+        if (!contact) continue;
+        if (contact.phone) bd.phone = contact.phone;
+        if (contact.email) bd.email = contact.email;
+        withContact++;
       }
-      console.log(`[Contacts] ${withPhone} beatdowns carry their AO's phone`);
+      console.log(`[Contacts] ${withContact} beatdowns carry their AO's phone or email`);
     } catch (contactsError) {
       console.error(`[Contacts] Could not refresh contact details; the previous regions.json stays up:`, contactsError);
     }

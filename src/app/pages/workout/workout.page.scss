@@ -508,7 +508,7 @@
     align-self: center;
   }
 
-  // five icons don't fit beside the label on a phone: label above, icons across
+  // six icons don't fit beside the label on a phone: label above, icons across
   @media (max-width: 479px) {
     .contact,
     .contact + dd {
@@ -519,8 +519,9 @@
       margin-top: -4px;
     }
 
-    // all five on one line, down to the narrowest phone
+    // all six on one line, down to the narrowest phone
     app-contact-icons {
+      flex-wrap: nowrap;
       gap: 6px;
     }
   }
